@@ -218,6 +218,18 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
     }
     return usageLog.record(caller, safe);
   };
+  // Nonessential retrieval and enrichment must never erase an otherwise valid answer.
+  // Required authentication, limits, financial reservations and message persistence
+  // still fail closed in their existing paths.
+  const optionalFailure = (task, error) => {
+    const raw = error?.code || error?.name || 'unavailable';
+    const kind = /^[a-zA-Z0-9_.-]{1,64}$/.test(String(raw)) ? String(raw) : 'unavailable';
+    logger.warn('optional chat dependency unavailable', { task, kind });
+  };
+  const tryOptional = async (task, callback) => {
+    try { return await callback(); }
+    catch (error) { optionalFailure(task, error); return null; }
+  };
   const smart = Boolean(policy) && config.ai.routing.mode === 'smart';
   // opts.confirm === false: the channel cannot show a Confirm card (Messenger),
   // so write/money tools are refused instead of proposed.
@@ -326,7 +338,7 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
     await limiter.budget(caller);
 
     // The person's keep-time (Library): clean up what is past it, now and then.
-    if (storage && !movoScoped) await storage.sweep(caller);
+    if (storage && !movoScoped) await tryOptional('retention_sweep', () => storage.sweep(caller));
     const conv = body.conversation_id
       ? await conversations.get(caller, body.conversation_id)
       : await conversations.create(caller);
@@ -503,14 +515,14 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
       // own message is considered; assistant output, retrieved history, and tools
       // can never plant personal memories. The feature is opt-in and failure-isolated.
       if (!regenerate && editId === null && memory?.consolidate) {
-        await memory.consolidate(caller, typed);
+        await tryOptional('memory_consolidation', () => memory.consolidate(caller, typed));
       }
       if (webAnswers && webSources.length && reply) {
-        await webAnswers.save({ caller, question: typed, answer: reply, sources: webSources });
+        await tryOptional('web_answer_archive', () => webAnswers.save({ caller, question: typed, answer: reply, sources: webSources }));
       }
       // Guest learning follows the first-use acknowledgement; signed-in learning remains preference-gated. Capture stays filtered, bounded, and failure-isolated.
       if (!movoScoped && communityLearning && choice.tier === 'nasrinai') {
-        await communityLearning.capture({ caller, question: typed, answer: reply, eligible: !files.length && !codeFile && !codingChat && !webSources.length && !MAY_NEED_TOOLS.test(typed) && !GITHUB_ASK.test(typed) && !GOOGLE_ASK.test(typed) });
+        await tryOptional('community_learning', () => communityLearning.capture({ caller, question: typed, answer: reply, eligible: !files.length && !codeFile && !codingChat && !webSources.length && !MAY_NEED_TOOLS.test(typed) && !GITHUB_ASK.test(typed) && !GOOGLE_ASK.test(typed) }));
       }
       return { conversation_id: conv.id, user_message_id: userMessage.id, model: choice.tier, message: publicMessage(assistant), response_metadata: responseMetadata, ...(movoScoped ? { context_scope: 'movo' } : {}), ...(codeFile ? { code_file: { id: codeFile.id, title: codeFile.title, hidden_lines: codeFile.masked } } : {}), professionals: pro ? pro.active : [], ...(fromLibrary.length ? { library: fromLibrary } : {}), ...(project ? { project: { id: project.id, name: project.name } } : {}), ...(pending ? { pending_action: pending } : {}) };
     };
@@ -565,9 +577,14 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
     if (links.length && history.length && await limiter.web(caller)) {
       const wantsCrawl = links.length === 1 && /\b(scrape|scraping|crawl|crawling)\b/i.test(typed);
       const pages = wantsCrawl
-        ? await crawlSiteImpl(links[0])
-        : await Promise.all(links.map((u) => readLinkImpl(u)));
-      webSources = pages.filter((p) => !p.error).map((p) => ({ url: p.url, title: p.title || '' }));
+        ? (await tryOptional('linked_site_crawl', () => crawlSiteImpl(links[0]))) || []
+        : (await Promise.allSettled(links.map((u) => readLinkImpl(u)))).map((result, index) => {
+          if (result.status === 'fulfilled' && result.value) return result.value;
+          if (result.status === 'rejected') optionalFailure('linked_page_read', result.reason);
+          return { url: links[index], error: 'temporarily unavailable' };
+        });
+      const safePages = Array.isArray(pages) ? pages.filter(Boolean) : [];
+      webSources = safePages.filter((p) => !p.error).map((p) => ({ url: p.url, title: p.title || '' }));
       const last = history.at(-1);
       const pageContext = (p) => {
         if (p.error) return `\n\n(The link ${p.url} could not be opened: ${p.error}.)`;
@@ -583,14 +600,15 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
       };
       history[history.length - 1] = {
         role: last.role,
-        content: last.content + pages.map(pageContext).join('')
+        content: last.content + safePages.map(pageContext).join('')
       };
     }
 
     // The business's own knowledge and the person's saved notes, found by code
     // (no model call), added to this turn as data. Not saved with the chat.
     // The lookups below do not depend on each other, so they run together.
-    let [known, founderText, productText, memoryText, shelf, pastChats, communityText] = await Promise.all([
+    const contextNames = ['knowledge', 'founder', 'product', 'memory', 'library', 'prior_chats', 'community'];
+    const contextResults = await Promise.allSettled([
       !movoScoped && !fastGreeting && knowledge && typed ? knowledge.context(caller, typed) : null,
       !movoScoped && !fastGreeting && founder && typed && !only ? founder.context(caller, typed, PLATFORM_TENANT_ID) : null,
       !movoScoped && !fastGreeting && productKnowledge && typed && !only ? productKnowledge.context(caller, typed, PLATFORM_TENANT_ID) : null,
@@ -599,6 +617,15 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
       !movoScoped && !fastGreeting && typed && !only ? conversations.context(caller, typed, conv.id) : null,
       !movoScoped && !fastGreeting && typed && !only && communityLearning ? communityLearning.context({ tenantId: caller.tenantId, query: typed, limit: 3 }) : null
     ]);
+    const contextValues = contextResults.map((result, index) => {
+      if (result.status === 'fulfilled') return result.value;
+      // Knowledge-only tenants cannot answer without verifying their business
+      // knowledge: do not silently turn a failed lookup into an off-topic reply.
+      if (only && index === 0) throw result.reason;
+      optionalFailure('context_' + contextNames[index], result.reason);
+      return null;
+    });
+    let [known, founderText, productText, memoryText, shelf, pastChats, communityText] = contextValues;
     let programmingRows = [];
     if (!movoScoped && !known && !only && !fastGreeting && crawler?.search && shouldRetrieveProgrammingKnowledge({
       tenantId: caller.tenantId, platformTenantId: PLATFORM_TENANT_ID, query: typed,

@@ -209,3 +209,8 @@ be saved in Your chats." Only Stop (or voice "stop") ends a reply early.
 
 Tests: `test/multitask.test.js`.
 
+
+
+## Resilience when optional services fail
+
+For standard chat, memory retrieval, saved Library references, programming/product enrichment, prior-chat retrieval, link reading, and optional learning are best-effort. One of these failing must not turn a successful model response into an error. Required knowledge for a knowledge-only tenant is different: failure to retrieve that business's verified knowledge must fail closed, not produce an off-topic or ungrounded answer. The core chat still requires authentication, plan and quota checks, provider spending reservations, and successful user and assistant message persistence. After saving an assistant message, optional memory/community/web-answer archiving errors are logged in sanitized form and never erase the reply.

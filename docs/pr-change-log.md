@@ -1,3 +1,11 @@
+## Chat response resilience: optional dependency failures — 2026-11-06
+
+- Chat now isolates failures from auxiliary knowledge, memory, Library, previous-chat and community context retrieval. A single failed optional source no longer aborts an otherwise answerable chat; it is logged with a safe source/kind label, without user content. Knowledge-only business tenants still fail closed when their required business-knowledge lookup fails.
+- Per-link read failures and optional site crawl failures return a clear unavailable-data marker and do not invent fetched sources. Optional storage retention sweep failures do not block message creation.
+- A successfully saved assistant reply is returned even when memory consolidation, web-answer archiving, or guest learning fails. User messages and replies still require successful persistence; quotas, per-provider USD reservations, authentication and plan checks remain mandatory.
+- Files: `src/chat.js`, test-only `test/helpers.js`, `test/chat-resilience.test.js`, `docs/chat.md`, `docs/pr-change-log.md`. Added five end-to-end regression cases for context, post-save hooks, archive, failed links, and retention cleanup. Full CI and preview tests must pass before merge.
+- No schema migration or new production secrets. Roll back this PR if optional source availability reporting regresses; never bypass required private tenant knowledge. Remaining limitation: if every eligible AI provider fails or mandatory database writes/usage allowance checks fail, the chat still returns a clear error and allows retry.
+
 ## PR #727 — chat gateway failover and pinned engineering skills — 2026-11-06
 
 - **Implementation commit `4e4bd18b4553222f78179e14cedf470ec56e33e2`:** `src/ai/policy.js` now stops retrying OpenRouter models after an upstream 401/403 or two distinct-model failures in the same 402, 429 or 5xx class within a chat turn. Status-less transient failures stay model-specific. It moves to independently configured and eligible direct providers; HTTP 400/404 remains model-specific. The bounded Quick failover attempt budget now accounts for configured independent free candidates.
