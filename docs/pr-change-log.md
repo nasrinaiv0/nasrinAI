@@ -1,3 +1,11 @@
+## PR #732 — prevent spurious tool gating for numeric writing prompts — 2026-11-06
+
+- A/B live Vercel Sandbox test after #731: `Explain the role of the water cycle in fifteen words.` answered successfully, but `Explain the role of the water cycle in 15 words.` returned `ai_unavailable` (streamed HTTP 200 with a `start,error` sequence). This was not a cold-start issue: `MAY_NEED_TOOLS` matched **every digit**, making harmless numeric writing prompts tool-enabled and excluding the operational Cloudflare Workers AI backup (which does not support tools). Repeated provider model fallback alone could not resolve this capability mismatch.
+- `src/chat.js`: remove the unconditional `\d` trigger in `MAY_NEED_TOOLS`. Explicit tool intents (calculate, compute, time/date, conversions/units, searches, attachments, etc.) remain recognized. The deterministic logic engine still handles simple arithmetic before model routing.
+- `test/chat-numeric-tool-routing.test.js`: regression coverage for numeric prose not requiring tools, explicit tool intents, and successful numeric prose via a fake text-only non-tool-capable provider.
+- Security and compatibility: existing tool permissions, tool capability checks, sensitive-data rules, rate/token/USD controls, and tool confirmation remain enforced; this does not authorize new tools or providers. No schema migration, secrets, or environment changes.
+- Live production can still fail if all eligible providers fail, required data persistence is unavailable, or limits are reached; user-visible streaming error behavior remains explicit. Full CI, preview deployment and multi-turn Vercel Sandbox live checks required before release. Rollback by reverting PR #732.
+
 ## PR #731 — Quick Free fallback on status-less upstream outages — 2026-11-06
 
 - Reproduced again after #730 on Vercel Sandbox, live production: one of six **fresh guest first replies** failed with streamed `ai_unavailable`; five succeeded. The failing trace contained multiple OpenRouter `unavailable` errors with **null HTTP status**, then HTTP 429s, while independently configured Cloudflare Workers AI was responding to subsequent requests.
