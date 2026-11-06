@@ -163,3 +163,40 @@ test('one retired OpenRouter model does not preempt a healthy second OpenRouter 
   assert.equal(s.openrouter.calls.length, 2);
   assert.equal(s.groq.calls.length, 0);
 });
+
+test('three status-less free OpenRouter failures prefer a healthy independent provider before further model attempts', async () => {
+  const models = [
+    'nvidia/nemotron-3.5-lightning:free', 'nvidia/nemotron-3.5-super-vl:free',
+    'nvidia/nemotron-3-super-120b-a12b:free', 'nvidia/nemotron-3-ultra-550b-a55b:free',
+    'google/gemma-4-26b-a4b-it:free', 'google/gemma-4-31b-it:free'
+  ];
+  const config = loadConfig({
+    AI_PROVIDER: 'openrouter', OPENROUTER_API_KEY: 'or-test-key',
+    OPENAI_API_KEY: '', GEMINI_API_KEY: '',
+    ROUTE_LEVEL_1: models.map(model => 'openrouter:' + model).join(','),
+    GROQ_API_KEY: 'test-groq-key', GROQ_MODEL: 'llama-3.3-70b-versatile',
+    GROQ_FREE_MODELS: 'llama-3.3-70b-versatile'
+  });
+  const openrouter = createFakeProvider({
+    models, failWith: () => new ProviderError('unavailable', 'upstream connection failed')
+  });
+  openrouter.listModelsForTask = async () => models;
+  const groq = createFakeProvider({ models: ['llama-3.3-70b-versatile'],
+    reply: () => 'Independent provider is ready.' });
+  const router = createRouter({ providers: { openrouter, groq }, config, logger: quiet });
+  const policy = createPolicy({ provider: router, config, logger: quiet, retryWaitMs: 0, sleep: async () => {} });
+  const answer = await policy.run(policy.plan({ tier: 'nasrinai', message: 'Explain the solar system briefly.' }), request);
+  assert.equal(answer.spec.provider, 'groq');
+  assert.equal(answer.result.text, 'Independent provider is ready.');
+  assert.equal(openrouter.calls.length, 3);
+  assert.equal(groq.calls.length, 1);
+});
+
+test('two status-less failures still allow the third healthy OpenRouter model to answer', async () => {
+  const s = setup((r) => r.model === OR_MODELS[2]
+    ? null : new ProviderError('unavailable', 'upstream connection failed'));
+  const result = await s.policy.run(s.policy.plan({ tier: 'nasrinai', message: 'Explain the solar system briefly.' }), request);
+  assert.equal(result.spec.provider, 'openrouter');
+  assert.equal(s.openrouter.calls.length, 3);
+  assert.equal(s.groq.calls.length, 0);
+});
