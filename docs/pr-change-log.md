@@ -1,3 +1,11 @@
+## PR #729 — Quick Free live-pool failover budget regression — 2026-11-06
+
+- Reproduced on production after PR #728: one streamed user request returned `ai_unavailable` after OpenRouter reported model 404s and rate limits, while the next request succeeded with an independently configured direct Cloudflare Workers AI model. Required provider credentials and budget settings were not changed.
+- `src/ai/policy.js`: size Quick Free's bounded failover allowance from the **actual eligible distinct candidate pool**, including verified live-listed free OpenRouter models and separately allowlisted direct free providers. Previously `ROUTE_LEVEL_n` and a small static cap could stop retries before the independent backup was reached.
+- Preserves Quick Free and paid-tier entitlements, private-data and tool capability gates, shared USD reservations, caller token allowance, explicit Stop, and the existing wall-clock failover deadline. It does not create new paid routes or make unavailable providers work.
+- Added a regression test that simulates six unavailable OpenRouter free models with a short configured static route, and verifies one independent allowed provider can answer after the static retry limit. Full CI, Vercel preview, and post-merge live smoke tests required before release.
+- No migration or environment-variable change. Rollback: revert PR #729; no data rollback.
+
 ## Chat response resilience: optional dependency failures — 2026-11-06
 
 - Chat now isolates failures from auxiliary knowledge, memory, Library, previous-chat and community context retrieval. A single failed optional source no longer aborts an otherwise answerable chat; it is logged with a safe source/kind label, without user content. Knowledge-only business tenants still fail closed when their required business-knowledge lookup fails.

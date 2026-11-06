@@ -138,6 +138,10 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
       let level = plan.level;
       let escalations = 0;
       let calls = 0;   // model calls made so far that failed, counting any failover the router made itself
+      // The Quick free pool may be larger than ROUTE_LEVEL_n: live-listed
+      // allowlisted models and separately configured direct free providers
+      // must receive a chance before the bounded attempt budget is exhausted.
+      let quickFreePoolSize = 0;
       const tried = new Set();
       let quickLunaFallback = null;
       // Free Quick (and guests) use the free models first. GPT-6 Luna, the cheap
@@ -252,6 +256,14 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
               || (!freeQuick && !paidQuick)
             );
           });
+          if (strictQuickFree) {
+            const eligibleFreeKeys = eligibleCandidates
+              .filter((candidate) => candidate.provider !== 'openrouter'
+                ? (r.freeModels?.[candidate.provider] || []).includes(candidate.model)
+                : /:free$/i.test(candidate.model) || candidate.model === 'openai/gpt-6-luna')
+              .map((candidate) => candidate.provider + ':' + candidate.model);
+            quickFreePoolSize = Math.max(quickFreePoolSize, new Set(eligibleFreeKeys).size);
+          }
           const lunaCandidate = heavyQuickTask ? eligibleCandidates.find((candidate) => candidate.provider === 'openrouter' && candidate.model === 'openai/gpt-6-luna') : null;
           if (lunaCandidate && !quickLunaFallback) quickLunaFallback = { spec: lunaCandidate, level: l };
           const routableCandidates = heavyQuickTask && !plan.lunaPrimary
@@ -494,15 +506,15 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
             }
           }
           calls += attempts.length;
-          // Quick/guest may walk the explicitly free candidate pool (OpenRouter first,
-          // then allowlisted free providers, then the approved emergency model).
-          // Keep this bounded to candidates configured at the active level; other
-          // tiers retain the normal retry cap.
-          const independentFreeAttempts = Object.entries(r.freeModels || {})
-            .filter(([providerId]) => providerId !== 'openrouter')
-            .reduce((sum, [, models]) => sum + (Array.isArray(models) ? models.length : 0), 0);
-          const quickOpenRouterAttemptLimit = r.quickNemotronOnly && plan.tier === 'nasrinai' && plan.paidQuick !== true
-            ? Math.max(failoverLimit, Math.min(24, (r.levels[at] || []).filter((candidate) => candidate.provider === 'openrouter' || (r.freeModels?.[candidate.provider] || []).includes(candidate.model)).length + independentFreeAttempts))
+          // The real Quick/guest candidate pool includes live-discovered,
+          // separately allowlisted direct free providers. Counting only the
+          // static ROUTE_LEVEL_n entries can exhaust retries on stale OpenRouter
+          // models before reaching a healthy direct provider. Use the *eligible*
+          // distinct pool size, still capped at 24 attempts and the shared
+          // failover deadline. Paid plans keep the operator's normal retry cap.
+          const quickOpenRouterAttemptLimit = plan.tier === 'nasrinai'
+            && plan.paidQuick !== true && quickFreePoolSize > 0
+            ? Math.max(failoverLimit, Math.min(24, quickFreePoolSize))
             : failoverLimit;
           if (calls > quickOpenRouterAttemptLimit || now() - runStarted > failoverBudgetMs) throw Object.assign(err, { level: at });
           // Failover: same level, next candidate (privacy and budget rules still apply).

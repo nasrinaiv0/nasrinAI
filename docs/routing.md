@@ -195,3 +195,8 @@ A request keeps moving to the next eligible model while candidates remain, so it
 - An adapter bug or malformed provider response (any non-`ProviderError`) is treated as that provider being unavailable, so failover runs instead of the request failing.
 - Limits: up to `ROUTE_MAX_FAILOVERS` failed calls (default 6, 0–12; at least `MAX_RETRIES`), and no new attempt after `ROUTE_FAILOVER_BUDGET_MS` (default 60 s). When every eligible model has failed, the error is the last real provider failure, not a generic one.
 - Unchanged: tier, privacy, capability and Quick-free rules still decide which models are eligible; spending reservations are settled per attempt; provider billing stays authoritative.
+
+
+## Quick Free live-pool failover budget (2026-11-06)
+
+The Quick Free candidate pool includes vetted live-listed OpenRouter free models and independently configured direct free providers; it is larger than the static `ROUTE_LEVEL_n` list in some deployments. Its bounded retry allowance is based on the actual eligible distinct pool (maximum 24 failed calls and still subject to `ROUTE_FAILOVER_BUDGET_MS`), so a series of retired OpenRouter IDs does not starve an eligible independent provider. Every candidate remains subject to tier, privacy, attachment/tool, token and USD budget controls. Paid tiers keep the existing configured retry cap, and repeated upstream failure is still surfaced clearly if no valid candidate succeeds.
