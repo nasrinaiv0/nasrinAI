@@ -205,3 +205,8 @@ The Quick Free candidate pool includes vetted live-listed OpenRouter free models
 ## Independent Quick Free fallback priority (2026-11-06)
 
 If two distinct OpenRouter free models return confirmed HTTP 404 or 429 errors within one Quick Free/guest reply, the next selection prefers already-configured and allowlisted independent free providers. An isolated model failure still tries another OpenRouter model normally. If the direct provider fails, other eligible routes remain available up to the existing per-request attempt limit and time deadline. This does not authorize paid models, bypass privacy restrictions, or defeat token and USD budget controls.
+
+
+## Quick Free fallback after status-less upstream errors (2026-11-06)
+
+Some failing OpenRouter free-model requests do not include an upstream HTTP status. For Quick Free/guest traffic, three distinct transient model failures (including status-less timeout, unavailable, and busy errors), or two confirmed HTTP 404/429 failures, prioritize configured and explicitly allowlisted independent free providers. One transient failure or two status-less failures do not preempt the next healthy OpenRouter model. This only changes priority among already eligible candidates, within the same per-request retry, deadline, attachment, privacy, token-quota and spend limits.

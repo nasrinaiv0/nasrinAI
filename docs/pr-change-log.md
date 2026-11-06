@@ -1,3 +1,11 @@
+## PR #731 — Quick Free fallback on status-less upstream outages — 2026-11-06
+
+- Reproduced again after #730 on Vercel Sandbox, live production: one of six **fresh guest first replies** failed with streamed `ai_unavailable`; five succeeded. The failing trace contained multiple OpenRouter `unavailable` errors with **null HTTP status**, then HTTP 429s, while independently configured Cloudflare Workers AI was responding to subsequent requests.
+- `src/ai/policy.js`: prefer an existing, explicitly allowlisted independent free provider after **three distinct transient free-model failures** on OpenRouter, including status-less timeouts/unavailable/busy errors, or after **two confirmed 404/429 errors**. An isolated outage and two status-less failures keep healthy OpenRouter model failover available.
+- Does not extend free or paid entitlements, change sensitive-data routing, alter attachment/tool gates, bypass spend/token reservations, or remove the attempt/time budgets. No new credentials or database migrations.
+- Added two regression tests in `test/gateway-reliability.test.js` to cover status-less failures and healthy third-model behavior; previous tests remain. CI, Vercel Preview and post-merge first-turn stress tests required.
+- Rollback: revert PR #731; there is no data migration.
+
 ## PR #730 — prioritize independent Quick Free fallback after repeated retired models — 2026-11-06
 
 - Live production smoke tests after #729 still showed a first streamed reply failing `ai_unavailable`, then two replies succeeding through Cloudflare Workers AI. Vercel logs showed six OpenRouter model failures, several HTTP 404s and HTTP 429s, before the user-facing failure. An eligible direct backup existed but was not reached on that turn.

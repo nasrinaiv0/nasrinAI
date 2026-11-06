@@ -156,9 +156,11 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
       // Skip it for this turn once confirmed; preserve independent eligible routes.
       const gatewayFailureModels = new Map();
       const unavailableGateways = new Set();
-      // A cluster of explicitly retired or rate-limited OpenRouter free models
-      // should not consume all retry slots before an allowlisted direct provider.
+      // Many free OpenRouter models return no upstream HTTP status on failure.
+      // Prefer the already-allowlisted independent route after either two
+      // confirmed 404/429 model failures or three distinct transient failures.
       const failedQuickOpenRouterModels = new Set();
+      const confirmedQuickOpenRouterFailures = new Set();
       const runStarted = now();
       // Keep failing over while eligible models remain, bounded by count and time.
       const failoverLimit = Math.max(r.maxRetries, Number.isInteger(r.maxFailovers) ? r.maxFailovers : 6);
@@ -307,11 +309,11 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
             // models, prefer already-allowlisted independent free providers.
             // Do not expand the tier's model permissions or disable remaining
             // OpenRouter options if those independent routes also fail.
-            if (failedQuickOpenRouterModels.size >= 2) candidates.push(...otherCandidates);
+            if (confirmedQuickOpenRouterFailures.size >= 2 || failedQuickOpenRouterModels.size >= 3) candidates.push(...otherCandidates);
             // Heavy, scraping, web and file requests start with Luna, then the free pool.
             if (plan.lunaPrimary) candidates.push(...openRouterCandidates.filter((candidate) => candidate.model === 'openai/gpt-6-luna'));
             candidates.push(...openRouterCandidates.filter((candidate) => /:free$/i.test(candidate.model)));
-            if (failedQuickOpenRouterModels.size < 2) candidates.push(...otherCandidates);
+            if (confirmedQuickOpenRouterFailures.size < 2 && failedQuickOpenRouterModels.size < 3) candidates.push(...otherCandidates);
           } else if (paidQuick) {
             candidates.push(...openRouterCandidates.filter((candidate) => !/:free$/i.test(candidate.model) && candidate.model !== 'openai/gpt-6-luna'));
           } else {
@@ -515,11 +517,13 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
           }
           calls += attempts.length;
           if (plan.tier === 'nasrinai' && plan.paidQuick !== true
-            && spec.provider === 'openrouter' && [404, 429].includes(upstreamStatus)) {
+            && !plan.movoScoped && spec.provider === 'openrouter'
+            && ([404, 429].includes(upstreamStatus)
+              || (upstreamStatus === null && RETRYABLE.has(err.kind)))) {
             for (const attempt of attempts) {
-              if (attempt.provider === 'openrouter' && /:free$/i.test(attempt.model || '')) {
-                failedQuickOpenRouterModels.add(attempt.model);
-              }
+              if (attempt.provider !== 'openrouter' || !/:free$/i.test(attempt.model || '')) continue;
+              failedQuickOpenRouterModels.add(attempt.model);
+              if ([404, 429].includes(upstreamStatus)) confirmedQuickOpenRouterFailures.add(attempt.model);
             }
           }
           // The real Quick/guest candidate pool includes live-discovered,
