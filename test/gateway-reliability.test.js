@@ -65,3 +65,11 @@ test('no unauthorized paid or external route is invented when all allowed free r
   await assert.rejects(s.policy.run(s.policy.plan({ tier: 'nasrinai', message: 'Explain the solar system briefly.' }), request), (e) => e instanceof ProviderError);
   assert.equal(s.openrouter.calls.length, 2);
 });
+
+test('status-less provider errors remain model-specific so healthy same-gateway fallbacks still run', async () => {
+  const s = setup((r) => r.model === OR_MODELS[2] ? null : new ProviderError('unavailable', 'model unavailable'));
+  const result = await s.policy.run(s.policy.plan({ tier: 'nasrinai', message: 'Explain the solar system briefly.' }), request);
+  assert.equal(result.spec.provider, 'openrouter');
+  assert.equal(s.openrouter.calls.length, 3);
+  assert.equal(s.groq.calls.length, 0);
+});

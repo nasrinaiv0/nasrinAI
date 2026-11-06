@@ -466,13 +466,12 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
           const attempts = err.attempts?.length ? err.attempts : [{ provider: spec.provider, model: spec.model, effort: spec.effort }];
           // Account/authentication failures affect the whole gateway; repeated
           // timeouts, 429s and 5xx on distinct models suggest shared trouble.
-          // An HTTP 400/404 is model-specific and does not trip this breaker.
+          // An HTTP 400/404 or status-less error may be model-specific; neither trips this breaker.
           const upstreamStatus = Number.isInteger(err.status) ? err.status : null;
           const sharedFailure = attempts.every((a) => a.provider === spec.provider)
             && spec.provider === 'openrouter'
             && ([401, 402, 403, 429].includes(upstreamStatus)
-              || (upstreamStatus !== null && upstreamStatus >= 500)
-              || (upstreamStatus === null && ['unavailable', 'busy', 'timeout'].includes(err.kind)));
+              || (upstreamStatus !== null && upstreamStatus >= 500));
           if (sharedFailure) {
             const models = gatewayFailureModels.get(spec.provider) || new Set();
             models.add(spec.model);
