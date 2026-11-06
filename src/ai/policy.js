@@ -148,6 +148,10 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
       const heavyQuickTask = plan.tier === 'nasrinai' && plan.paidQuick !== true;
       let lastFailed = null;   // { spec, level } of a retryable failure, for one same-model retry
       let lastError = null;    // the last provider failure, reported when no model is left
+      // Distinct model failures can indicate one unhealthy upstream gateway.
+      // Skip it for this turn once confirmed; preserve independent eligible routes.
+      const gatewayFailureModels = new Map();
+      const unavailableGateways = new Set();
       const runStarted = now();
       // Keep failing over while eligible models remain, bounded by count and time.
       const failoverLimit = Math.max(r.maxRetries, Number.isInteger(r.maxFailovers) ? r.maxFailovers : 6);
@@ -323,6 +327,10 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
           for (const s of candidates) {
             const k = `${s.provider}:${s.model}:${s.effort}`;
             if (tried.has(k)) continue;
+            if (unavailableGateways.has(s.provider)) {
+              why.push(`${s.provider} (gateway unavailable for this reply)`);
+              continue;
+            }
             const cooldownUntil = failureCooldowns.get(k) || 0;
             if (cooldownUntil > now() && !ignoreCooldowns) { why.push(`${s.provider}:${s.model} (temporarily cooling down after a provider outage)`); continue; }
             if (cooldownUntil) failureCooldowns.delete(k);
@@ -344,14 +352,14 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
             minOut: minTokens, reqToolsCount: Array.isArray(req.tools) ? req.tools.length : 0,
             tier: plan.tier, task: plan.task
           });
-          if (!b && (cooldownUntil <= now() || ignoreCooldowns) && !excluded.has('openrouter:openai/gpt-6-luna')) {
+          if (!unavailableGateways.has(candidate.provider) && !b && (cooldownUntil <= now() || ignoreCooldowns) && !excluded.has('openrouter:openai/gpt-6-luna')) {
             spec = candidate;
             at = quickLunaFallback.level;
           }
         }
         // No other model left after a brief outage: the same one once more,
         // after a short wait (bounded by MAX_RETRIES).
-        if (!spec && lastFailed && !sameRetried && calls <= r.maxRetries) {
+        if (!spec && lastFailed && !unavailableGateways.has(lastFailed.spec.provider) && !sameRetried && calls <= r.maxRetries) {
           sameRetried = true;
           spec = lastFailed.spec; at = lastFailed.level;
           logger.info('retrying the same model once', { provider: spec.provider, waitMs: retryWaitMs });
@@ -456,6 +464,26 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
           // up. Those calls count against MAX_RETRIES too (1 call + MAX_RETRIES
           // more), and none of those models is tried again as a candidate.
           const attempts = err.attempts?.length ? err.attempts : [{ provider: spec.provider, model: spec.model, effort: spec.effort }];
+          // Account/authentication failures affect the whole gateway; repeated
+          // timeouts, 429s and 5xx on distinct models suggest shared trouble.
+          // An HTTP 400/404 is model-specific and does not trip this breaker.
+          const upstreamStatus = Number.isInteger(err.status) ? err.status : null;
+          const sharedFailure = attempts.every((a) => a.provider === spec.provider)
+            && spec.provider === 'openrouter'
+            && ([401, 402, 403, 429].includes(upstreamStatus)
+              || (upstreamStatus !== null && upstreamStatus >= 500)
+              || (upstreamStatus === null && ['unavailable', 'busy', 'timeout'].includes(err.kind)));
+          if (sharedFailure) {
+            const models = gatewayFailureModels.get(spec.provider) || new Set();
+            models.add(spec.model);
+            gatewayFailureModels.set(spec.provider, models);
+            if ([401, 402, 403].includes(upstreamStatus) || models.size >= 2) {
+              unavailableGateways.add(spec.provider);
+              logger.warn('AI gateway unavailable this turn; skipping its remaining models', {
+                provider: spec.provider, kind: err.kind, status: upstreamStatus
+              });
+            }
+          }
           if (failureCooldownMs > 0) {
             const until = now() + (err.kind === 'config' ? CONFIG_COOLDOWN_MS : Math.min(300_000, Math.max(1_000, failureCooldownMs)));
             for (const attempt of attempts) {
@@ -468,8 +496,11 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
           // then allowlisted free providers, then the approved emergency model).
           // Keep this bounded to candidates configured at the active level; other
           // tiers retain the normal retry cap.
+          const independentFreeAttempts = Object.entries(r.freeModels || {})
+            .filter(([providerId]) => providerId !== 'openrouter')
+            .reduce((sum, [, models]) => sum + (Array.isArray(models) ? models.length : 0), 0);
           const quickOpenRouterAttemptLimit = r.quickNemotronOnly && plan.tier === 'nasrinai' && plan.paidQuick !== true
-            ? Math.max(1, (r.levels[at] || []).filter((candidate) => candidate.provider === 'openrouter' || (r.freeModels?.[candidate.provider] || []).includes(candidate.model)).length)
+            ? Math.max(failoverLimit, Math.min(24, (r.levels[at] || []).filter((candidate) => candidate.provider === 'openrouter' || (r.freeModels?.[candidate.provider] || []).includes(candidate.model)).length + independentFreeAttempts))
             : failoverLimit;
           if (calls > quickOpenRouterAttemptLimit || now() - runStarted > failoverBudgetMs) throw Object.assign(err, { level: at });
           // Failover: same level, next candidate (privacy and budget rules still apply).
@@ -479,7 +510,7 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
           // A refused request ('config') will not succeed on the same model: never retry it there.
           lastFailed = err.kind !== 'config' && attempts.every((a) => a.provider === spec.provider) ? { spec, level: at } : null;
           await onFailure({ spec, level: at, error: err, latencyMs: now() - started, outcome: err.kind === 'timeout' ? 'timeout' : 'provider_error', reservationId: reservation?.id || null, spendReservationId: err.spendReservationId || null });
-          logger.warn('model failed, trying the next one', { kind: err.kind, provider: spec.provider });
+          logger.warn('model failed, trying the next one', { kind: err.kind, provider: spec.provider, status: Number.isInteger(err.status) ? err.status : null });
           level = at;
         }
       }
