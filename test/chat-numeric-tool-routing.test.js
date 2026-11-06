@@ -16,6 +16,8 @@ test('numeric writing instructions are not interpreted as requests for executabl
 test('explicit calculation, conversion, time and research intents still request tools', () => {
   for (const prompt of [
     'Calculate 15% of 200',
+    'What is 2 + 2 times 7, explain',
+    'How much is 12 multiplied by 3?',
     'Convert 7 cups to milliliters',
     'What time is it now?',
     'Search for nearby cafes',
