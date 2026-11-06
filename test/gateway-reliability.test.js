@@ -82,3 +82,44 @@ test('different upstream failure classes remain model-specific until shared outa
   assert.equal(s.openrouter.calls.length, 3);
   assert.equal(s.groq.calls.length, 0);
 });
+
+test('Quick free reaches an independent provider after live-listed OpenRouter models exhaust the static retry cap', async () => {
+  // In production, OpenRouter can return repeated 404/429 errors for a long
+  // live-listed pool while the configured static ROUTE_LEVEL_1 is short.
+  const freeModels = [
+    'nvidia/nemotron-3.5-lightning:free',
+    'nvidia/nemotron-3.5-super-vl:free',
+    'nvidia/nemotron-3-super-120b-a12b:free',
+    'nvidia/nemotron-3-ultra-550b-a55b:free',
+    'google/gemma-4-26b-a4b-it:free',
+    'google/gemma-4-31b-it:free'
+  ];
+  const config = loadConfig({
+    AI_PROVIDER: 'openrouter',
+    OPENROUTER_API_KEY: 'or-test-key',
+    OPENAI_API_KEY: '',
+    GEMINI_API_KEY: '',
+    ROUTE_MAX_FAILOVERS: '3',
+    ROUTE_LEVEL_1: 'openrouter:nvidia/nemotron-3.5-lightning:free',
+    GROQ_API_KEY: 'test-groq-key',
+    GROQ_MODEL: 'llama-3.3-70b-versatile',
+    GROQ_FREE_MODELS: 'llama-3.3-70b-versatile'
+  });
+  const openrouter = createFakeProvider({
+    models: freeModels,
+    failWith: () => new ProviderError('unavailable', 'retired model', 404)
+  });
+  openrouter.listModelsForTask = async () => freeModels;
+  const groq = createFakeProvider({
+    models: ['llama-3.3-70b-versatile'],
+    reply: () => 'Independent backup answered.'
+  });
+  const provider = createRouter({ providers: { openrouter, groq }, config, logger: quiet });
+  const policy = createPolicy({ provider, config, logger: quiet, retryWaitMs: 0, sleep: async () => {} });
+  const output = await policy.run(policy.plan({ tier: 'nasrinai', message: 'Explain the solar system briefly.' }), request);
+  assert.equal(output.spec.provider, 'groq', 'direct free provider is not starved by OpenRouter retry limits');
+  assert.equal(output.result.text, 'Independent backup answered.');
+  assert.ok(openrouter.calls.length > config.ai.routing.maxFailovers, 'static retry cap was exhausted');
+  assert.equal(groq.calls.length, 1, 'the allowed backup was reached exactly once');
+  assert.ok(openrouter.calls.length <= 24);
+});
