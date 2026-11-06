@@ -1,3 +1,11 @@
+## PR #730 — prioritize independent Quick Free fallback after repeated retired models — 2026-11-06
+
+- Live production smoke tests after #729 still showed a first streamed reply failing `ai_unavailable`, then two replies succeeding through Cloudflare Workers AI. Vercel logs showed six OpenRouter model failures, several HTTP 404s and HTTP 429s, before the user-facing failure. An eligible direct backup existed but was not reached on that turn.
+- `src/ai/policy.js`: after two distinct explicitly failed OpenRouter Quick Free model IDs with HTTP 404 or 429, choose a separately configured, allowlisted direct free provider ahead of remaining OpenRouter free models; if direct fallback fails, continue eligible remaining routes within existing attempt/time budgets. Do not prioritize direct on one isolated model failure or status-less adapter errors.
+- Retains Quick Free/paid restrictions, privacy, tool/attachment capability gates, spend reservations, and the existing hard failover wall clock. No database migrations, secret/config changes or new paid entitlements.
+- Regression tests added for repeated 404s triggering early direct failover and one isolated 404 preserving healthy same-provider routing. Updated the previous large-pool regression to expect earlier direct selection rather than spending every old static retry slot. CI and Preview required before merge, live post-deploy smoke gate.
+- Rollback: revert PR #730; no data migrations.
+
 ## PR #729 — Quick Free live-pool failover budget regression — 2026-11-06
 
 - Reproduced on production after PR #728: one streamed user request returned `ai_unavailable` after OpenRouter reported model 404s and rate limits, while the next request succeeded with an independently configured direct Cloudflare Workers AI model. Required provider credentials and budget settings were not changed.

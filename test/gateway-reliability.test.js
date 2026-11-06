@@ -119,7 +119,47 @@ test('Quick free reaches an independent provider after live-listed OpenRouter mo
   const output = await policy.run(policy.plan({ tier: 'nasrinai', message: 'Explain the solar system briefly.' }), request);
   assert.equal(output.spec.provider, 'groq', 'direct free provider is not starved by OpenRouter retry limits');
   assert.equal(output.result.text, 'Independent backup answered.');
-  assert.ok(openrouter.calls.length > config.ai.routing.maxFailovers, 'static retry cap was exhausted');
+  assert.equal(openrouter.calls.length, 2, 'use the independent provider before the old retry cap is exhausted');
   assert.equal(groq.calls.length, 1, 'the allowed backup was reached exactly once');
   assert.ok(openrouter.calls.length <= 24);
+});
+
+test('Quick Free switches to a healthy direct backup after two retired OpenRouter free models', async () => {
+  const models = [
+    'nvidia/nemotron-3.5-lightning:free',
+    'nvidia/nemotron-3.5-super-vl:free',
+    'nvidia/nemotron-3-super-120b-a12b:free',
+    'nvidia/nemotron-3-ultra-550b-a55b:free',
+    'google/gemma-4-26b-a4b-it:free',
+    'google/gemma-4-31b-it:free'
+  ];
+  const config = loadConfig({
+    AI_PROVIDER: 'openrouter', OPENROUTER_API_KEY: 'or-test-key',
+    OPENAI_API_KEY: '', GEMINI_API_KEY: '',
+    ROUTE_LEVEL_1: models.map(model => 'openrouter:' + model).join(','),
+    GROQ_API_KEY: 'test-groq-key', GROQ_MODEL: 'llama-3.3-70b-versatile',
+    GROQ_FREE_MODELS: 'llama-3.3-70b-versatile',
+    ROUTE_MAX_FAILOVERS: '6'
+  });
+  const openrouter = createFakeProvider({
+    models, failWith: () => new ProviderError('unavailable', 'retired model', 404)
+  });
+  openrouter.listModelsForTask = async () => models;
+  const groq = createFakeProvider({ models: ['llama-3.3-70b-versatile'],
+    reply: () => 'A healthy independent fallback answered.' });
+  const router = createRouter({ providers: { openrouter, groq }, config, logger: quiet });
+  const policy = createPolicy({ provider: router, config, logger: quiet, retryWaitMs: 0, sleep: async () => {} });
+  const result = await policy.run(policy.plan({ tier: 'nasrinai', message: 'Explain the solar system briefly.' }), request);
+  assert.equal(result.spec.provider, 'groq');
+  assert.equal(result.result.text, 'A healthy independent fallback answered.');
+  assert.equal(openrouter.calls.length, 2, 'avoid exhausting the free retry pool on dead gateway models');
+  assert.equal(groq.calls.length, 1);
+});
+
+test('one retired OpenRouter model does not preempt a healthy second OpenRouter model', async () => {
+  const s = setup((req) => req.model === OR_MODELS[0] ? new ProviderError('unavailable', 'model not found', 404) : null);
+  const result = await s.policy.run(s.policy.plan({ tier: 'nasrinai', message: 'Explain the solar system briefly.' }), request);
+  assert.equal(result.spec.provider, 'openrouter');
+  assert.equal(s.openrouter.calls.length, 2);
+  assert.equal(s.groq.calls.length, 0);
 });
