@@ -119,7 +119,7 @@ test('Quick free reaches an independent provider after live-listed OpenRouter mo
   const output = await policy.run(policy.plan({ tier: 'nasrinai', message: 'Explain the solar system briefly.' }), request);
   assert.equal(output.spec.provider, 'groq', 'direct free provider is not starved by OpenRouter retry limits');
   assert.equal(output.result.text, 'Independent backup answered.');
-  assert.ok(openrouter.calls.length > config.ai.routing.maxFailovers, 'static retry cap was exhausted');
+  assert.equal(openrouter.calls.length, 2, 'use the independent provider before the old retry cap is exhausted');
   assert.equal(groq.calls.length, 1, 'the allowed backup was reached exactly once');
   assert.ok(openrouter.calls.length <= 24);
 });
