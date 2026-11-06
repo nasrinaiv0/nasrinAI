@@ -464,19 +464,22 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
           // up. Those calls count against MAX_RETRIES too (1 call + MAX_RETRIES
           // more), and none of those models is tried again as a candidate.
           const attempts = err.attempts?.length ? err.attempts : [{ provider: spec.provider, model: spec.model, effort: spec.effort }];
-          // Account/authentication failures affect the whole gateway; repeated
-          // timeouts, 429s and 5xx on distinct models suggest shared trouble.
-          // An HTTP 400/404 or status-less error may be model-specific; neither trips this breaker.
+          // Auth failures generally affect the gateway account. A 402 can be
+          // model-specific ("no credits on this route"), so require two distinct
+          // models with the same failure class before treating it as shared.
+          // Do not combine a 503 on one model with a 402 on another.
           const upstreamStatus = Number.isInteger(err.status) ? err.status : null;
-          const sharedFailure = attempts.every((a) => a.provider === spec.provider)
-            && spec.provider === 'openrouter'
-            && ([401, 402, 403, 429].includes(upstreamStatus)
-              || (upstreamStatus !== null && upstreamStatus >= 500));
-          if (sharedFailure) {
-            const models = gatewayFailureModels.get(spec.provider) || new Set();
+          const failureClass = [401, 403].includes(upstreamStatus) ? 'auth'
+            : upstreamStatus === 402 ? 'payment'
+              : upstreamStatus === 429 ? 'rate_limit'
+                : upstreamStatus !== null && upstreamStatus >= 500 ? 'server' : null;
+          if (failureClass && spec.provider === 'openrouter'
+            && attempts.every((a) => a.provider === spec.provider)) {
+            const gatewayKey = spec.provider + ':' + failureClass;
+            const models = gatewayFailureModels.get(gatewayKey) || new Set();
             models.add(spec.model);
-            gatewayFailureModels.set(spec.provider, models);
-            if ([401, 402, 403].includes(upstreamStatus) || models.size >= 2) {
+            gatewayFailureModels.set(gatewayKey, models);
+            if (failureClass === 'auth' || models.size >= 2) {
               unavailableGateways.add(spec.provider);
               logger.warn('AI gateway unavailable this turn; skipping its remaining models', {
                 provider: spec.provider, kind: err.kind, status: upstreamStatus

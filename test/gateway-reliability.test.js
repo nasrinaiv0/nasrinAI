@@ -44,11 +44,11 @@ test('two different 503s on one OpenRouter gateway switch to an eligible indepen
   assert.equal(s.groq.calls.length, 1);
 });
 
-test('HTTP 402 gateway/account failure skips the rest of that gateway immediately', async () => {
+test('repeated HTTP 402 failures on distinct models skip remaining gateway routes', async () => {
   const s = setup(() => new ProviderError('busy', 'account payment required', 402));
   const result = await s.policy.run(s.policy.plan({ tier: 'nasrinai', message: 'Explain the solar system briefly.' }), request);
   assert.equal(result.spec.provider, 'groq');
-  assert.equal(s.openrouter.calls.length, 1);
+  assert.equal(s.openrouter.calls.length, 2);
   assert.equal(s.groq.calls.length, 1);
 });
 
@@ -68,6 +68,15 @@ test('no unauthorized paid or external route is invented when all allowed free r
 
 test('status-less provider errors remain model-specific so healthy same-gateway fallbacks still run', async () => {
   const s = setup((r) => r.model === OR_MODELS[2] ? null : new ProviderError('unavailable', 'model unavailable'));
+  const result = await s.policy.run(s.policy.plan({ tier: 'nasrinai', message: 'Explain the solar system briefly.' }), request);
+  assert.equal(result.spec.provider, 'openrouter');
+  assert.equal(s.openrouter.calls.length, 3);
+  assert.equal(s.groq.calls.length, 0);
+});
+
+test('different upstream failure classes remain model-specific until shared outage is established', async () => {
+  const s = setup((r) => r.model === OR_MODELS[0] ? new ProviderError('unavailable', 'server error', 503)
+    : r.model === OR_MODELS[1] ? new ProviderError('busy', 'model-specific credit failure', 402) : null);
   const result = await s.policy.run(s.policy.plan({ tier: 'nasrinai', message: 'Explain the solar system briefly.' }), request);
   assert.equal(result.spec.provider, 'openrouter');
   assert.equal(s.openrouter.calls.length, 3);
