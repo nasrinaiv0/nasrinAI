@@ -200,3 +200,8 @@ A request keeps moving to the next eligible model while candidates remain, so it
 ## Quick Free live-pool failover budget (2026-11-06)
 
 The Quick Free candidate pool includes vetted live-listed OpenRouter free models and independently configured direct free providers; it is larger than the static `ROUTE_LEVEL_n` list in some deployments. Its bounded retry allowance is based on the actual eligible distinct pool (maximum 24 failed calls and still subject to `ROUTE_FAILOVER_BUDGET_MS`), so a series of retired OpenRouter IDs does not starve an eligible independent provider. Every candidate remains subject to tier, privacy, attachment/tool, token and USD budget controls. Paid tiers keep the existing configured retry cap, and repeated upstream failure is still surfaced clearly if no valid candidate succeeds.
+
+
+## Independent Quick Free fallback priority (2026-11-06)
+
+If two distinct OpenRouter free models return confirmed HTTP 404 or 429 errors within one Quick Free/guest reply, the next selection prefers already-configured and allowlisted independent free providers. An isolated model failure still tries another OpenRouter model normally. If the direct provider fails, other eligible routes remain available up to the existing per-request attempt limit and time deadline. This does not authorize paid models, bypass privacy restrictions, or defeat token and USD budget controls.
