@@ -55,6 +55,16 @@ test('DOIs, names and Crossref records', () => {
   assert.equal(c.url, 'https://doi.org/10.1038/x');
 });
 
+test('unreadable percent escapes do not stop citation discovery', () => {
+  assert.equal(doiOf('https://example.org/archive/%FF'), null);
+  assert.equal(doiOf('https://example.org/archive/%FF DOI:10.1038%2Farticle'), '10.1038/article');
+});
+
+test('an empty Crossref author does not discard the remaining names', () => {
+  const source = metaFromCrossref({ author: [null, { family: 'Cruz', given: 'Ana' }, { name: 'Research Team' }] }, '10.1234/study');
+  assert.deepEqual(source.authors, [{ family: 'Cruz', given: 'Ana' }, { literal: 'Research Team' }]);
+});
+
 test('POST /v1/cite: the page, then Crossref for its DOI; a source with no details is refused', async () => {
   const opened = [];
   const crossrefAsked = [];
@@ -103,6 +113,18 @@ async function citeLib() {
 
 const JOURNAL = { type: 'article-journal', title: 'Mangrove loss and coastal flooding in the Visayas', authors: [{ given: 'Ana Beatriz', family: 'Cruz' }, { given: 'Jose', family: 'Reyes' }], container: 'Philippine Journal of Science', published: { year: 2024, month: 3, day: 5 }, volume: '153', issue: '2', pages: '101–118', publisher: 'DOST', doi: '10.1234/pjs.2024.0153', url: 'https://doi.org/10.1234/pjs.2024.0153', accessed: '2026-10-13' };
 const UNDATED = { type: 'webpage', title: 'How tides work', authors: [], container: 'Ocean Facts', published: null, url: 'https://ocean.example/tides', accessed: '2026-10-13' };
+
+test('citation formatting accepts an author name with a trailing hyphen', async () => {
+  const cite = await citeLib();
+  const source = { ...JOURNAL, authors: [{ given: 'Ana-', family: 'Cruz' }] };
+  assert.match(cite.plain(cite.format(source, 'apa')), /^Cruz, A\. \(2024\)\./);
+});
+
+test('citation formatting keeps the year when a source gives an invalid month', async () => {
+  const cite = await citeLib();
+  const source = { ...UNDATED, published: { year: 2024, month: 13 } };
+  assert.match(cite.plain(cite.format(source, 'apa')), /\(2024\)/);
+});
 
 test('citation styles: APA, MLA, Chicago, Harvard, IEEE, Vancouver, BibTeX', async () => {
   const C = await citeLib();

@@ -117,7 +117,10 @@ function createSemanticCacheClient({ url, secretKey, fetchImpl = fetch }) {
 export function buildApp({ config, logger }) {
   for (const w of config.warnings || []) logger.error('setting ignored', { problem: w });
   // Optional Python link reader (ADR-005); the JavaScript reader stays the fallback.
-  useRemoteReader(config.web?.python ? createPythonReader({ ...config.web.python, logger }) : null);
+  const pythonReaderConfig = config.web?.python || config.web?.pythonPagePreviews;
+  const pythonReader = pythonReaderConfig ? createPythonReader({ ...pythonReaderConfig, logger }) : null;
+  useRemoteReader(config.web?.python ? pythonReader : null);
+  const pagePreviews = createPagePreviews({ remotePreview: config.web?.pythonPagePreviews ? pythonReader.pagePreview : undefined });
   let store;
   let verifyUser = null;
   if (config.supabaseUrl) {
@@ -292,7 +295,7 @@ export function buildApp({ config, logger }) {
     logger,
     gateway,
     ownerConsole: createOwnerConsole({ config: effective, verifyUser, store, limiter, clientIp: (req) => clientIpFrom(req, config.trustProxyHops), logger, openrouterManagementKey: process.env.OPENROUTER_MANAGEMENT_KEY || process.env.OPENROUTER_MANAGEMENT_API_KEY || '', openrouterApiKey: config.ai.openrouterApiKey || process.env.OPENROUTER_API_KEY || '' }),
-    routes: buildRoutes({ config: effective, gateway, store, limiter, usageLog, conversations, chat, provider, models, voice, openRouterClient, realtime: createRealtime({ apiKey: config.ai.openaiApiKey }), geminiRealtime: createGeminiRealtime({ apiKey: config.ai.geminiApiKey }), auth, plans, payments, images, videos, legal, connectors: connectors.manage, confirmations, facebook, hooks: [...connectors.routes, ...github.routes, ...google.routes], knowledge, memory, settings, library, projects, ncc, storage, uploads, videoStudioAssets, research, crawler, crawlerKnowledgeIndexer, cite: createCite({ limiter, remote: config.web?.pythonCite ? createPythonCite({ ...config.web.pythonCite, logger }) : null }), siteIcons: createSiteIcons(), pagePreviews: createPagePreviews(), youtubeSearch: createYouTubeSearch({ apiKey: process.env.YOUTUBE_DATA_API_KEY }), imageSearch: createImageSearch(), connect, integrations, transcription, pdfOcr, elevenlabs, videoStudioExporter, videoStudioRenderWorker, logger }),
+    routes: buildRoutes({ config: effective, gateway, store, limiter, usageLog, conversations, chat, provider, models, voice, openRouterClient, realtime: createRealtime({ apiKey: config.ai.openaiApiKey }), geminiRealtime: createGeminiRealtime({ apiKey: config.ai.geminiApiKey }), auth, plans, payments, images, videos, legal, connectors: connectors.manage, confirmations, facebook, hooks: [...connectors.routes, ...github.routes, ...google.routes], knowledge, memory, settings, library, projects, ncc, storage, uploads, videoStudioAssets, research, crawler, crawlerKnowledgeIndexer, cite: createCite({ limiter, remote: config.web?.pythonCite ? createPythonCite({ ...config.web.pythonCite, logger }) : null }), siteIcons: createSiteIcons(), pagePreviews, youtubeSearch: createYouTubeSearch({ apiKey: process.env.YOUTUBE_DATA_API_KEY }), imageSearch: createImageSearch(), connect, integrations, transcription, pdfOcr, elevenlabs, videoStudioExporter, videoStudioRenderWorker, logger }),
     serveStatic: createStatic(PUBLIC_DIR),
     clientIp: (req) => clientIpFrom(req, config.trustProxyHops),
     regionalAnalytics

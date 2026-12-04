@@ -187,11 +187,16 @@ let remote = null;
 export function useRemoteReader(reader) { remote = reader || null; }
 
 // Resolves { url, title, text } (plus the page's `html` with withHtml) or { url, error }.
-export async function readLink(raw, { maxChars = 12_000, getImpl = get, withHtml = false, allowedOrigin = null } = {}) {
+export async function readLink(raw, options = {}) {
+  const { maxChars = 12_000, getImpl = get, withHtml = false, allowedOrigin = null } = options;
   if (remote && getImpl === get) {
     const out = await remote.readLink(raw, { maxChars, withHtml, allowedOrigin });
     if (out) return out;
   }
+  return readLinkLocal(raw, options);
+}
+
+export async function readLinkLocal(raw, { maxChars = 12_000, getImpl = get, withHtml = false, allowedOrigin = null } = {}) {
   let u = checkUrl(raw);
   if (!u) return { url: raw, error: 'not a public web address' };
   try {
@@ -243,7 +248,7 @@ export async function crawlSite(raw, { maxPages = 5, maxCharsPerPage = 6_000, ge
     const pages = await remote.crawlSite(raw, { maxPages: limit, maxCharsPerPage });
     if (pages) return pages;
   }
-  const rootResult = await readLink(raw, { maxChars: maxCharsPerPage, getImpl, withHtml: true });
+  const rootResult = await readLinkLocal(raw, { maxChars: maxCharsPerPage, getImpl, withHtml: true });
   if (rootResult.error) return [rootResult];
   const html = String(rootResult.html || '');
   const root = new URL(rootResult.url);
@@ -271,7 +276,7 @@ export async function crawlSite(raw, { maxPages = 5, maxCharsPerPage = 6_000, ge
     candidates.push(safe.href);
     if (candidates.length >= limit - 1) break;
   }
-  const additional = await Promise.all(candidates.map((url) => readLink(url, { maxChars: maxCharsPerPage, getImpl, allowedOrigin: root.origin })));
+  const additional = await Promise.all(candidates.map((url) => readLinkLocal(url, { maxChars: maxCharsPerPage, getImpl, allowedOrigin: root.origin })));
   return [rootPage, ...additional];
 }
 
