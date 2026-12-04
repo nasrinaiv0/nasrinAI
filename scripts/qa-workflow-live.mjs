@@ -15,6 +15,25 @@ const provider=createFakeProvider({models:['gpt-6-luna'],reply:req=>req.messages
  {id:'a',name:'save_fixture',arguments:'{"text":"first"}'},{id:'b',name:'save_fixture',arguments:'{"text":"second"}'}]}});
 const otherToken='other.user.token';
 const built=buildTestApp({provider,extraTools:[tool],verifyUser:async t=>t===USER_TOKEN?{id:'user-1'}:t===otherToken?{id:'user-2'}:null,env:{ROUTING:'smart',OPENAI_API_KEY:'sk-test-'+'k'.repeat(30)}});
+// Optional interruption fixture: retain the actual action checkpoint but fail
+// its immediate workflow observation once per successful external action.
+let interruptedObservations=0, failObservation=false;
+if(process.env.QA_INTERRUPT_OBSERVATION==='1'){
+ const finish=built.store.finishActionCheckpoint.bind(built.store);
+ const step=built.store.workflowStep.bind(built.store);
+ built.store.finishActionCheckpoint=async args=>{
+  const ok=await finish(args);
+  if(ok&&args.state==='succeeded')failObservation=true;
+  return ok;
+ };
+ built.store.workflowStep=async args=>{
+  if(failObservation&&args.op==='observe'){
+   failObservation=false;interruptedObservations++;
+   throw Error('fictional observation interruption');
+  }
+  return step(args);
+ };
+}
 const staticFiles=createStatic(resolve('public'));
 const server=await serve(async (req,res)=>{
  const pathname=new URL(req.url,'http://localhost').pathname;
@@ -136,5 +155,7 @@ try {
  assert.equal((await fetch(server.url+'/v1/conversations/'+oldId+'/workflows',{headers:bearer(otherToken)})).status,404);
  console.log('cross-tab account switch: old cards/progress absent, foreign API 404');
  await ctx.close();
+ if(process.env.QA_INTERRUPT_OBSERVATION==='1')assert.ok(interruptedObservations>=5);
+ console.log('interrupted observations:',interruptedObservations);
  console.log(JSON.stringify(rows));
 }finally{await browser.close();await server.close();}

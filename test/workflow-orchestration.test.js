@@ -77,7 +77,14 @@ test('next approval reconciles durable predecessor evidence after interrupted ob
   assert.equal((await act('confirm',first.token)).status,200);
   assert.deepEqual(effects,['first']);
   built.store.workflowStep=step;
+  const snapshot=await (await fetch(server.url+'/v1/conversations/'+reply.conversation_id+'/workflows',{headers:bearer(USER_TOKEN)})).json();
+  assert.deepEqual(snapshot.workflows[0].steps.map(s=>s.state),['succeeded','pending']);
+  assert.deepEqual(effects,['first']);
+  // Interrupt observation of the last step too. A read must show completion
+  // without another approval or tool execution.
+  built.store.workflowStep=async args=>{if(args.op==='observe' && args.ordinal===2)throw Error('fixture interruption');return step(args);};
   assert.equal((await act('confirm',second.token)).status,200);
+  built.store.workflowStep=step;
   assert.deepEqual(effects,['first','second']);
   const progress=await (await fetch(server.url+'/v1/conversations/'+reply.conversation_id+'/workflows',{headers:bearer(USER_TOKEN)})).json();
   assert.equal(progress.workflows[0].status,'succeeded');
