@@ -272,12 +272,17 @@ body:not(.has-chat) #newChat { display: none; }
 .legal-links { margin: 0.6rem 0.25rem 0; font-size: 0.82rem; color: var(--ink-3); }
 .legal-links a, .terms-note a, .check-row a { color: inherit; text-decoration: underline; text-underline-offset: 0.18em; }
 .check-row { display: flex; gap: 0.7rem; align-items: flex-start; padding: 0.85rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--paper); font-weight: 500; line-height: 1.4; cursor: pointer; }
+.check-row .check-copy { flex: 1; min-width: 0; }
 .check-row input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0.05rem 0 0; accent-color: var(--ink); }
 .terms-notes { margin: 0 0 1rem; padding-left: 1.1rem; color: var(--ink-2); font-size: 0.88rem; line-height: 1.45; }
 .terms-notes li + li { margin-top: 0.35rem; }
 .legal-notes { margin: 0.6rem 0.25rem 0; color: var(--ink-3); font-size: 0.82rem; line-height: 1.45; }
 .terms-note { margin: 0.8rem 0 1rem; color: var(--ink-3); font-size: 0.88rem; }
 #termsSheet .text-btn { display: flex; margin: 0.4rem auto 0; }
+/* The Guest notice is long: on wider screens a wider sheet wraps it into fewer lines, and on
+   short screens it starts higher, so the checkbox and Continue fit without scrolling. */
+@media (min-width: 40rem) { #termsSheet { width: min(32rem, calc(100vw - 2rem)); } }
+@media (min-width: 40rem) and (max-height: 46rem) { #termsSheet { top: 3dvh; max-height: 94dvh; } }
 
 /* Sign-in sheet */
 .signin-lede { margin: 0 0 1.2rem; color: var(--ink-3); font-size: 0.92rem; }
@@ -350,9 +355,10 @@ body:not(.has-chat) #newChat { display: none; }
 .log {
   flex: 1; overflow-y: auto; width: 100%; max-width: var(--column); margin: 0 auto;
   padding: 0.75rem 1.1rem 1.5rem; display: flex; flex-direction: column; gap: 1.25rem;
-  overscroll-behavior: contain; scroll-padding-bottom: calc(var(--dock-h, 7rem) + 1rem);
-  /* The message box floats over the chat (frosted glass): room underneath. */
-  padding-bottom: calc(var(--dock-h, 7rem) + 1.5rem);
+  overscroll-behavior: contain; scroll-padding-bottom: calc(var(--dock-h, 7rem) + var(--dock-lift, 0px) + 1rem);
+  /* The message box floats over the chat (frosted glass): room underneath, including
+     any lift above the window edge (--dock-lift), so nothing ever sits under it. */
+  padding-bottom: calc(var(--dock-h, 7rem) + var(--dock-lift, 0px) + 1.5rem);
 }
 
 .msg { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -807,7 +813,7 @@ body:not(.has-chat) #newChat { display: none; }
 .tool.model-btn:active { transform: scale(0.9); }
 .tool .bars { width: 1.45rem; height: 1.45rem; stroke: none; }
 .model-option .bars { width: 1.35rem; height: 1.35rem; stroke: none; }
-.bars rect { fill: color-mix(in srgb, var(--ink-3) 38%, transparent); transition: fill 220ms var(--glide), transform 320ms var(--spring); transform-box: fill-box; transform-origin: bottom; }
+.bars rect { fill: color-mix(in srgb, var(--ink) 22%, transparent); transition: fill 220ms var(--glide), transform 320ms var(--spring); transform-box: fill-box; transform-origin: bottom; }
 .bars rect.on { fill: currentColor; }
 .model-btn[aria-expanded="true"] { background: var(--ink); color: var(--on-ink); box-shadow: none; }
 .model-btn[aria-expanded="true"] .bars rect:not(.on) { fill: color-mix(in srgb, var(--on-ink) 32%, transparent); }
@@ -2275,7 +2281,9 @@ html[data-theme="dark"] #pageSpace .space-cloud-logo { background-color: #09090B
     border-right: 1px solid var(--line); background: var(--paper); color: var(--ink);
   }
   .desktop-rail-brand { display: flex; align-items: center; gap: .7rem; min-height: 2.7rem; margin: 0 0 1.5rem; padding: .25rem .4rem; color: inherit; text-decoration: none; }
-  .desktop-rail-mark { display: grid; place-items: center; flex: none; width: 2.2rem; height: 2.2rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--surface); font: 600 1.05rem/1 var(--round); letter-spacing: -.05em; }
+  .desktop-rail-mark { display: grid; place-items: center; flex: none; width: 2.2rem; height: 2.2rem; }
+  .desktop-rail-mark .nb { width: 1.9rem; height: 1.9rem; }
+  .desktop-rail-action { text-decoration: none; }
   .desktop-rail-wordmark { font: 500 1.12rem/1 var(--round); letter-spacing: -.025em; }
   .desktop-rail-section-label { padding: .15rem .65rem .45rem; color: var(--ink-3); font-size: .7rem; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; }
   .desktop-rail-action { display: flex; align-items: center; gap: .8rem; width: 100%; min-height: 2.85rem; padding: .65rem .75rem; border: 1px solid transparent; border-radius: .85rem; background: transparent; color: var(--ink-2); text-align: left; font-size: .9rem; font-weight: 500; transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease; }
@@ -2290,10 +2298,7 @@ html[data-theme="dark"] #pageSpace .space-cloud-logo { background-color: #09090B
   .bar { padding-inline: 1.5rem; }
   .log { padding-inline: 1.75rem; }
   .dock { left: 15.5rem; right: 0; width: auto; max-width: var(--column); padding-inline: 1.5rem; }
-  /* Desktop composer spacing is measured from the viewport bottom.
-     Hide the prewritten welcome prompts; keep the welcome hero intact. */
-  body:not(.has-chat) .dock { bottom: 250px; }
-  body.has-chat .dock { bottom: 100px; }
+  /* Hide the prewritten welcome prompts; keep the welcome hero intact. */
   body:not(.has-chat) .starters { display: none; }
   body:not(.has-chat) .composer { transform: none; }
   body.has-chat .composer { transform: none; }
@@ -3421,8 +3426,15 @@ body.coding-mode.github-on .pr-card .pr-open { display: inline-flex; }
 /* Desktop layout correction: keep the composer close to the viewport edge
    and show each primary navigation action only once. */
 @media (min-width: 70rem) {
-  body:not(.has-chat) .dock { bottom: 150px; }
-  body.has-chat .dock { bottom: 50px; }
+  /* The composer floats above the window edge by --dock-lift (at most 150px on the
+     welcome screen, 50px in a chat) and the chat reserves the same room. Short windows
+     lift it less, so the greeting is never covered (seen on 1280×640 laptops). */
+  body:not(.has-chat) { --dock-lift: clamp(1rem, calc(100svh - 36rem), 150px); }
+  body.has-chat { --dock-lift: clamp(0.75rem, calc(100svh - 40rem), 50px); }
+  .dock { bottom: var(--dock-lift); }
+  /* Every bar button is in the rail on desktop: keep the bar's own height so the
+     centred title is not pushed above the window edge. */
+  .bar { min-height: 3.25rem; }
   .bar-actions > #historyBtn,
   .bar-actions > #settingsBtn,
   .bar-actions > #newChat { display: none !important; }
@@ -3643,7 +3655,7 @@ body.coding-mode:not(.has-chat) .bar > .brand-code-logo {
 body.coding-mode:not(.has-chat) .coding-empty-state {
   gap: .55rem;
   padding-top: 1rem;
-  padding-bottom: calc(var(--dock-h, 7rem) + 1rem);
+  padding-bottom: calc(var(--dock-h, 7rem) + var(--dock-lift, 0px) + 1rem);
 }
 body.coding-mode:not(.has-chat) .coding-empty-art {
   width: min(15rem, 54vw);
@@ -4742,3 +4754,12 @@ html[data-theme="dark"] #pageSpace .space-connect-logo--dark { display: block; }
 .slash-item small { color: var(--ink-3); font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slash-item[aria-selected="true"], .slash-item:hover { background: var(--paper); }
 .slash-empty { padding: 0.65rem 0.75rem; color: var(--ink-3); font-size: 0.88rem; }
+
+
+/* Short desktop windows (laptops with browser chrome, ~640px): smaller hero and
+   tighter welcome so the greeting and its line fit above the composer. */
+@media (min-width: 70rem) and (max-height: 46rem) {
+  .welcome { padding-top: 0.5rem; }
+  .hero { width: clamp(6.5rem, 24svh, 11.5rem); margin-bottom: 0.9rem; }
+  .lede { margin-bottom: 0.6rem; }
+}
