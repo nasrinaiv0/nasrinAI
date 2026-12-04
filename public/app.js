@@ -174,6 +174,7 @@
   // Each visible conversation has a generation number. A request from an older
   // view can finish and persist without writing into the newly opened chat.
   let chatViewEpoch = 0;
+  let workflowRefresh = 0;
   // The coding chat (Code in the menu): a project-scoped chat with coding experts.
   let github = { available: false, connected: false, login: null, install: null, autoPr: false, accounts: [], max: 10 };   // GitHub connection (docs/github.md)
   let codingProject = null;   // { id, name } while the coding chat is open
@@ -1790,6 +1791,7 @@
   }
 
   function clearScreen() {
+    workflowRefresh++;
     // Keep the most recently surfaced tutorial available when starting a new
     // conversation. The persistent player owns a separate iframe/card, so the
     // old message can be cleared without stopping the user's video.
@@ -2653,8 +2655,71 @@
   // ---------- confirming an action Nasrin proposed ----------
   // The card's text comes from the server (built from the business's own
   // description and the checked details), never from the model's reply.
+  // Read-only workflow progress; approval still belongs to signed action cards.
+  async function refreshWorkflowProgress() {
+    const id = conversationId, email = activeAccountEmail, epoch = chatViewEpoch, serial = ++workflowRefresh;
+    if (!account || !id) return;
+    const current = () => serial === workflowRefresh && id === conversationId && email === activeAccountEmail && epoch === chatViewEpoch && account;
+    const existing = () => log.querySelector('.workflow-progress');
+    try {
+      const data = await api('/v1/conversations/' + encodeURIComponent(id) + '/workflows');
+      if (!current()) return;
+      const rows = Array.isArray(data?.workflows) ? data.workflows.slice(0, 20) : [];
+      if (!rows.length) { existing()?.remove(); return; }
+      const panel = mk('section', 'msg assistant workflow-progress');
+      panel.setAttribute('aria-label', 'Task progress');
+      const header = mk('div', 'workflow-heading');
+      header.append(mk('strong', '', 'Task progress'));
+      const reload = mk('button', 'workflow-refresh', 'Refresh');
+      reload.type = 'button';
+      reload.addEventListener('click', () => { void refreshWorkflowProgress(); });
+      header.append(reload);
+      panel.append(header);
+      const labels = {pending:'Awaiting approval',running:'In progress — check outcome',succeeded:'Verified',rejected:'Rejected',uncertain:'Outcome uncertain',cancelled:'Cancelled'};
+      for (const row of rows) {
+        if (!Array.isArray(row?.steps) || !row.steps.length || row.steps.length > 32) continue;
+        const steps = row.steps;
+        const done = steps.filter(step => step.state === 'succeeded').length;
+        const detail = mk('details', 'workflow-plan');
+        detail.open = existing()?.querySelector('.workflow-plan')?.open ?? true;
+        const summary = mk('summary', 'workflow-summary', done + ' of ' + steps.length + ' verified');
+        const status = ['pending','running','succeeded','blocked','expired'].includes(row.status) ? row.status : 'pending';
+        const state = mk('span', 'workflow-status', status === 'succeeded' ? 'Complete' : status === 'blocked' ? 'Blocked' : status === 'running' ? 'In progress' : status === 'expired' ? 'Expired' : 'Pending');
+        state.dataset.state = status;
+        summary.append(state);
+        const meter = document.createElement('progress');
+        meter.max = steps.length; meter.value = done;
+        meter.setAttribute('aria-label', 'Verified steps');
+        const list = mk('ol', 'workflow-steps');
+        for (const step of steps) {
+          const li = mk('li', 'workflow-step');
+          const label = Object.hasOwn(labels, step.state) ? step.state : 'pending';
+          li.append(mk('span', '', 'Step ' + step.ordinal));
+          const outcome = mk('span', 'workflow-status', labels[label]);
+          outcome.dataset.state = label;
+          li.append(outcome); list.append(li);
+        }
+        detail.append(summary, meter, list);
+        panel.append(detail);
+      }
+      if (existing()) existing().replaceWith(panel); else log.append(panel);
+    } catch {
+      if (!current()) return;
+      const panel = existing() || mk('section', 'msg assistant workflow-progress');
+      panel.setAttribute('aria-label', 'Task progress');
+      panel.replaceChildren(mk('p', '', 'Task progress unavailable. Refresh to check the latest verified state.'));
+      const retry = mk('button', 'workflow-refresh', 'Refresh');
+      retry.type = 'button';
+      retry.addEventListener('click', () => { void refreshWorkflowProgress(); });
+      panel.append(retry);
+      if (!panel.isConnected) log.append(panel);
+    }
+  }
+
   function actionCard(pa) {
     if (!pa || typeof pa.token !== 'string' || typeof pa.summary !== 'string') return;
+    const id = conversationId, email = activeAccountEmail, epoch = chatViewEpoch;
+    const current = () => id === conversationId && email === activeAccountEmail && epoch === chatViewEpoch && card.isConnected;
     const card = document.createElement('div');
     card.className = 'msg assistant image-card action-card';
     const lede = document.createElement('p');
@@ -2663,6 +2728,7 @@
     const what = document.createElement('p');
     what.className = 'brief-summary';
     what.textContent = pa.summary;
+    if (pa.workflow) lede.textContent = 'Step ' + pa.workflow.ordinal + ' of ' + pa.workflow.total + ' — ' + lede.textContent;
     const actions = document.createElement('div');
     actions.className = 'card-actions';
     const yes = document.createElement('button');
@@ -2678,23 +2744,28 @@
     log.appendChild(card);
     scrollToEnd(card);
     const decide = async (path) => {
-      if (busy) return;
+      if (busy || !current()) return;
       yes.disabled = true; no.disabled = true;
       busy = true;
       try {
         const res = await api('/v1/actions/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: pa.token }) });
+        if (!current()) return;
         actions.remove();
         if (path === 'cancel') { lede.textContent = 'Cancelled.'; return; }
         lede.textContent = res.ok ? 'Confirmed.' : 'Not completed.';
         if (res.message) show('assistant', res.message.content, { id: res.message.id });
         Nasrin.flash(res.ok ? 'happy' : 'sad', 1600);
       } catch (err) {
-        actions.remove();
+        if (!current()) return;
+        if (err.status === 409 && err.code === 'workflow_blocked') {
+          yes.disabled = false; no.disabled = false;
+        } else actions.remove();
         lede.textContent = err.message || 'This action could not be completed.';
         Nasrin.flash('sad', 1600);
       } finally {
         busy = false;
         refreshSendButton();
+        if (current()) void refreshWorkflowProgress();
       }
     };
     yes.addEventListener('click', () => decide('confirm'));
@@ -3657,7 +3728,9 @@
         note.textContent = 'From your Library: ' + books.join(', ');
         shown.appendChild(note);
       }
-      if (data.pending_action) actionCard(data.pending_action);
+      const approvals = Array.isArray(data.pending_actions) ? data.pending_actions.slice(0, 32) : data.pending_action ? [data.pending_action] : [];
+      approvals.forEach(actionCard);
+      if (approvals.length) void refreshWorkflowProgress();
       if (speakOn && !spoken && !vc.on) shown.querySelector('.listen')?.click();
       // React to how the conversation feels.
       if (tone === 'negative') Nasrin.flash('concerned', 2600);
@@ -10296,8 +10369,11 @@
 
   async function loadConversation() {
     if (!conversationId) return;
+    const id = conversationId, email = activeAccountEmail, epoch = chatViewEpoch;
+    const current = () => id === conversationId && email === activeAccountEmail && epoch === chatViewEpoch;
     try {
       const data = await api(`/v1/conversations/${encodeURIComponent(conversationId)}/messages`);
+      if (!current()) return;
       setChatProject(data.project && typeof data.project.id === 'string' ? data.project : null);
       const messages = Array.isArray(data.messages) ? data.messages : [];
       // Use only metadata persisted with this assistant message in Supabase.
@@ -10312,7 +10388,9 @@
         startChat();
         refreshTurnControls();
       }
+      void refreshWorkflowProgress();
     } catch (err) {
+      if (!current()) return;
       // A transient network/server error must never erase the locally saved
       // conversation pointer or clear the visible chat. Only discard a pointer
       // when the server explicitly confirms that this conversation no longer
