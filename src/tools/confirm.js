@@ -13,6 +13,11 @@ import { ToolError } from './registry.js';
 // An uncertain outcome is never automatically replayed.
 
 const TTL_MS = 10 * 60_000;
+// Must not exceed the checkpoint retention window after token expiry.
+const INTENT_TTL_MS = 24 * 60 * 60_000;
+const canonical = (v) => Array.isArray(v) ? '[' + v.map(canonical).join(',') + ']'
+  : v !== null && typeof v === 'object' ? '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canonical(v[k])).join(',') + '}'
+    : JSON.stringify(v);
 const b64 = (x) => Buffer.from(x).toString('base64url');
 
 export function summarize(tool, args) {
@@ -21,7 +26,7 @@ export function summarize(tool, args) {
 }
 
 export function createConfirmations({ secret, store, tools, conversations, logger, now = () => Date.now() }) {
-  const key = createHmac('sha256', String(secret)).update('nasrinai/tool-confirmations/v2').digest();
+  const key = createHmac('sha256', String(secret)).update('nasrinai/tool-confirmations/v3').digest();
   const sign = (payload) => createHmac('sha256', key).update(payload).digest();
   const registryFor = (caller) => (tools.forCaller ? tools.forCaller(caller) : tools);
 
@@ -33,7 +38,7 @@ export function createConfirmations({ secret, store, tools, conversations, logge
     if (given.length !== want.length || !timingSafeEqual(given, want)) throw new HttpError(400, 'invalid_action', 'This request is no longer valid. Please ask again.');
     let p;
     try { p = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')); } catch { throw new HttpError(400, 'invalid_action', 'This request is no longer valid. Please ask again.'); }
-    if (p.v !== 2) throw new HttpError(400, 'invalid_action', 'This request is no longer valid. Please ask again.');
+    if (p.v !== 3) throw new HttpError(400, 'invalid_action', 'This request is no longer valid. Please ask again.');
     if (p.t !== caller.tenantId || p.a !== caller.actor.type || p.i !== caller.actor.id) throw new HttpError(404, 'not_found', 'Not found.');
     if (!(p.e > now())) throw new HttpError(410, 'action_expired', 'This action has expired. Ask again.');
     return p;
@@ -59,12 +64,29 @@ export function createConfirmations({ secret, store, tools, conversations, logge
   return {
     // A pending action for a tool call that needs confirmation.
     // args: the call's arguments (string or object), already checked by the registry.
-    async create(caller, { name, args, conversationId }) {
+    async create(caller, { name, args, conversationId, userMessage = null }) {
       const reg = await registryFor(caller);
       const tool = reg.get(name);
       if (!tool) throw new Error('unknown tool');
       const parsed = typeof args === 'string' ? (args.trim() ? JSON.parse(args) : {}) : (args || {});
-      const p = { v: 2, id: randomUUID(), t: caller.tenantId, a: caller.actor.type, i: caller.actor.id, n: name, g: parsed, c: conversationId, e: now() + TTL_MS };
+      let id = randomUUID(), expires = now() + TTL_MS;
+      // Only a server-owned saved user message defines an intent. Different
+      // turns or changed arguments are separate actions, requiring confirmation.
+      if (userMessage) {
+        const created = Date.parse(userMessage.createdAt);
+        if (userMessage.role !== 'user' || !userMessage.id || !Number.isFinite(created)
+            || created > now() + 60_000 || created + INTENT_TTL_MS <= now()) {
+          throw new HttpError(410, 'action_expired', 'This action request is too old. Check the external system and ask in a new message if needed.');
+        }
+        expires = Math.min(expires, created + INTENT_TTL_MS);
+        const digest = createHmac('sha256', key).update(canonical([
+          'intent/v1', caller.tenantId, caller.actor.type, caller.actor.id, conversationId, userMessage.id, name, parsed
+        ])).digest('hex');
+        // UUID-shaped opaque keyed identity; no raw arguments in the database.
+        id = digest.slice(0, 8) + '-' + digest.slice(8, 12) + '-8' + digest.slice(13, 16)
+          + '-a' + digest.slice(17, 20) + '-' + digest.slice(20, 32);
+      }
+      const p = { v: 3, id, t: caller.tenantId, a: caller.actor.type, i: caller.actor.id, n: name, g: parsed, c: conversationId, e: expires };
       const payload = b64(JSON.stringify(p));
       return { token: `${payload}.${sign(payload).toString('base64url')}`, tool: name, risk: tool.risk, summary: summarize(tool, parsed), expires_at: new Date(p.e).toISOString() };
     },

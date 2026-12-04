@@ -1172,8 +1172,13 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
               if (opts.signal?.aborted) throw new ProviderError('stopped', 'stopped by the person');
               if (err instanceof ToolError && err.code === 'needs_confirmation' && confirmations && opts.confirm !== false && !pending) {
                 // Not run: the person decides, on a card the page shows.
-                pending = await confirmations.create(caller, { name: c.name, args: c.arguments, conversationId: conv.id });
-                content = JSON.stringify({ status: 'awaiting_confirmation', note: 'Not done yet. The person must tap Confirm on the card shown in the app. Tell them briefly what will happen; do not say it is done.' });
+                try {
+                  pending = await confirmations.create(caller, { name: c.name, args: c.arguments, conversationId: conv.id, userMessage });
+                  content = JSON.stringify({ status: 'awaiting_confirmation', note: 'Not done yet. The person must tap Confirm on the card shown in the app. Tell them briefly what will happen; do not say it is done.' });
+                } catch (confirmationError) {
+                  if (confirmationError?.code !== 'action_expired') throw confirmationError;
+                  content = JSON.stringify({ error: 'action_expired', message: confirmationError.message });
+                }
               } else {
                 content = JSON.stringify({ error: err instanceof ToolError ? err.message : 'The tool could not finish.' });
               }
