@@ -1,3 +1,10 @@
+## Fix: whole API answering 404 on Vercel (framework preset) — 2026-12-04
+
+- Owner report: models, professions, chats, sign-in and other core functions do not work on nasrinai.com. Production evidence: `/v1/models` (and every `/v1/*` route) answers 404 on all deployments built since Vercel was reconnected to GitHub; the build log says "Using server.js as the root entrypoint". The project's Framework Preset is "Node", so Vercel runs `server.js` for every request and does not build `api/index.js`; the `/v1/*` rewrites to `/api/index?__path=…` then reach an app that does not know that path. The page itself (static `public/`) still loaded, which is why the site looked up but nothing worked. The same build also crashes on Preview, because `server.js` exits when its configuration is incomplete.
+- `vercel.json`: `"framework": null` selects the "Other" preset, as the app is built for (`docs/` and `api/index.js`: `public/` on the CDN, `api/index.js` and the other `api/` functions, Python functions under `api/py/`). It overrides the dashboard setting, so the preset cannot drift again.
+- Tests: `test/vercel.test.js` checks that `vercel.json` pins `framework: null` and keeps the `/v1/*` rewrite to `/api/index`.
+- Verify after deploy: the build log no longer says "Using server.js as the root entrypoint"; `/v1/models` answers 200 JSON on production; sign-in, chat and Professionals work. Rollback: revert (that restores the broken "Node" preset behaviour).
+
 ## UI fixes: welcome screen, desktop header, consent dialog — 2026-12-04
 
 - Owner report (photo of nasrinai.com on a laptop): the message box covered "Hi, I'm Nasrin." Reproduced locally at 1280×640: the desktop composer was lifted a fixed 150px while the chat only reserved room for the composer itself.
