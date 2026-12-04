@@ -4,6 +4,15 @@
 - Local verification at the current production source revision reproduced the audit failure on the base lockfile. The candidate passed registry integrity comparison, `npm ci --ignore-scripts`, a byte-identical lockfile regeneration, and `npm audit --audit-level=high` with zero findings.
 - This branch changes no application code, credentials, production configuration, or migrations. GitHub CI remains the merge gate. Revert the update if install compatibility regresses. The production quota startup failure is tracked independently.
 
+## Python AI services, phase 1: link reader — 2026-12-04
+
+- Owner request: move NasrinAI's AI work to Python (skills, RAG, agents, crawl/fetch, research), keep auth, payments, NCC and Connect in JavaScript, and move the browser app to TypeScript later. Recorded in `docs/decisions/005-python-ai-services.md` (amends ADR-002 for Python services: standard library first, packages only by ADR). Plan and phases in `docs/python-ai.md`.
+- `nasrinai_ai/web/read_link.py` + `api/py/read_link.py`: Python link reader and same-site crawl as a Vercel Python function. It uses only the standard library and connects to the exact public address it checked. The endpoint needs `PY_AI_SECRET`; without it every request is refused.
+- `src/web/py-ai.js`, `src/web/read-link.js`, `src/config.js`, `src/main.js`: opt-in `PY_LINK_READER` (with `PY_AI_URL`, `PY_AI_SECRET`). When Python cannot answer, the JavaScript reader answers with the same checks. Off by default, so there is no behaviour change on deploy.
+- Fix found by the parity tests: the JavaScript URL check let `localhost.` (trailing dot) through. The connect-time address check still blocked it; the URL check now refuses it too.
+- Tests: `test/fixtures/read-link-parity.json` (generated from the JavaScript reader), `test/test_py_read_link.py` (16 Python tests: parity, DNS-rebinding pinning, redirects, size and type limits, crawl, endpoint auth), `test/py-ai-reader.test.js` (5 Node tests). CI runs the Python tests.
+- No schema migration, no new packages, no data-collection change (legal docs unchanged). Rollback: `PY_LINK_READER=false`, or revert the PR.
+
 ## PR #732 — prevent spurious tool gating for numeric writing prompts — 2026-11-06
 
 - A/B live Vercel Sandbox test after #731: `Explain the role of the water cycle in fifteen words.` answered successfully, but `Explain the role of the water cycle in 15 words.` returned `ai_unavailable` (streamed HTTP 200 with a `start,error` sequence). This was not a cold-start issue: `MAY_NEED_TOOLS` matched **every digit**, making harmless numeric writing prompts tool-enabled and excluding the operational Cloudflare Workers AI backup (which does not support tools). Repeated provider model fallback alone could not resolve this capability mismatch.
