@@ -2699,6 +2699,20 @@ return { body: { sites: await connect.list(caller) } }; }
     },
     {
       method: 'GET',
+      path: '/v1/conversations/:id/workflows',
+      scope: 'chat',
+      handler: async ({ caller, params }) => {
+        if (caller.actor.type !== 'user') throw new HttpError(403, 'sign_in_required', 'Sign in to view task progress.');
+        const conv = await conversations.get(caller, params.id);
+        try {
+          return { body: { workflows: await store.listWorkflowPlans({ conversationId:conv.id,tenantId:caller.tenantId,ownerId:caller.actor.id }) } };
+        } catch {
+          throw new HttpError(503, 'workflow_unavailable', 'Task progress is not available right now.');
+        }
+      }
+    },
+    {
+      method: 'GET',
       path: '/v1/conversations/:id/messages',
       scope: 'chat',
       handler: async ({ caller, params }) => {

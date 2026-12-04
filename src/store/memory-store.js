@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { PLATFORM_TENANT_ID } from '../tenants.js';
+import { PLATFORM_TENANT_ID, UUID } from '../tenants.js';
 import { mapKey, mapTenant, mapConversation, mapMessage, mapConnector, mapChannel } from './shape.js';
 
 // The same interface as the Supabase store, kept in memory. Used by tests and
@@ -15,6 +15,7 @@ export function createMemoryStore({ now = () => Date.now() } = {}) {
   const keys = new Map();
   const counters = new Map();
   const actionCheckpoints = new Map();
+  const workflowPlans = new Map();
   const usage = [];
   const reservations = new Map();
   const spendReservations = new Map();
@@ -207,6 +208,62 @@ export function createMemoryStore({ now = () => Date.now() } = {}) {
       return true;
     },
 
+    async createWorkflowPlan({ id, conversationId, tenantId, ownerId, userMessageId, version, actionIds }) {
+      if (!UUID.test(String(id)) || !Number.isInteger(version) || version < 1 || version > 100 ||
+          !Array.isArray(actionIds) || actionIds.length < 1 || actionIds.length > 32 ||
+          actionIds.some(a => !UUID.test(String(a))) || new Set(actionIds).size !== actionIds.length) return 'invalid';
+      const c = conversations.get(conversationId);
+      const m = messages.find(m => m.id === userMessageId && m.conversation_id === conversationId && m.tenant_id === tenantId && m.role === 'user');
+      if (!c || c.tenant_id !== tenantId || c.owner_type !== 'user' || c.owner_id !== ownerId ||
+          (c.expires_at && Date.parse(c.expires_at) <= now()) || !m) return 'not_found';
+      const expiry = Date.parse(m.created_at) + 86_400_000;
+      if (expiry <= now()) return 'expired';
+      const prior = workflowPlans.get(id);
+      if (prior) return prior.conversationId === conversationId && prior.tenantId === tenantId &&
+        prior.userMessageId === userMessageId && prior.version === version &&
+        JSON.stringify(prior.steps.map(s => s.actionId)) === JSON.stringify(actionIds) ? 'existing' : 'conflict';
+      if ([...workflowPlans.values()].some(w => w.conversationId === conversationId && w.userMessageId === userMessageId && w.version === version)) return 'conflict';
+      workflowPlans.set(id, { id, conversationId, tenantId, userMessageId, version, expiry,
+        steps: actionIds.map((actionId, i) => ({ actionId, ordinal: i + 1, state: 'pending' })) });
+      return 'created';
+    },
+
+    async workflowStep({ id, tenantId, ownerId, ordinal, op }) {
+      if (!['claim','observe'].includes(op)) return 'invalid';
+      const w = workflowPlans.get(id), c = w && conversations.get(w.conversationId);
+      if (!w || w.tenantId !== tenantId || !c || c.owner_type !== 'user' || c.owner_id !== ownerId ||
+          (c.expires_at && Date.parse(c.expires_at) <= now())) return 'not_found';
+      if (w.expiry <= now()) return 'expired';
+      const step = w.steps.find(s => s.ordinal === ordinal);
+      if (!step) return 'not_found';
+      if (['succeeded','rejected','uncertain','cancelled'].includes(step.state)) return step.state;
+      if (w.steps.some(s => s.ordinal < ordinal && s.state !== 'succeeded')) return 'blocked';
+      const a = actionCheckpoints.get(step.actionId);
+      if (a && a.conversationId === w.conversationId && a.tenantId === tenantId) return (step.state = a.state);
+      if (op === 'claim' && step.state === 'pending') { step.state = 'running'; return 'claimed'; }
+      return step.state;
+    },
+
+    async getWorkflowPlan({ id, tenantId, ownerId }) {
+      const w = workflowPlans.get(id), c = w && conversations.get(w.conversationId);
+      if (!w || w.tenantId !== tenantId || !c || c.owner_type !== 'user' || c.owner_id !== ownerId ||
+          (c.expires_at && Date.parse(c.expires_at) <= now())) return null;
+      const steps = w.steps.map(({ ordinal, state }) => ({ ordinal, state }));
+      const status = w.expiry <= now() ? 'expired' : steps.every(s => s.state === 'succeeded') ? 'succeeded'
+        : steps.some(s => ['rejected','uncertain','cancelled'].includes(s.state)) ? 'blocked'
+        : steps.some(s => s.state === 'running') ? 'running' : 'pending';
+      return { id, version: w.version, expires_at: new Date(w.expiry).toISOString(), status, steps };
+    },
+
+    async listWorkflowPlans({ conversationId, tenantId, ownerId }) {
+      const c = conversations.get(conversationId);
+      if (!c || c.tenant_id !== tenantId || c.owner_type !== 'user' || c.owner_id !== ownerId ||
+          (c.expires_at && Date.parse(c.expires_at) <= now())) return [];
+      const rows = [...workflowPlans.values()].filter(w => w.conversationId === conversationId && w.tenantId === tenantId && w.expiry > now())
+        .sort((a,b) => b.expiry-a.expiry || b.version-a.version).slice(0,20);
+      return Promise.all(rows.map(w => this.getWorkflowPlan({ id:w.id,tenantId,ownerId })));
+    },
+
     async getConversation(id) {
       const r = conversations.get(id);
       return r ? mapConversation(r) : null;
@@ -243,6 +300,7 @@ export function createMemoryStore({ now = () => Date.now() } = {}) {
     async deleteConversation(id) {
       conversations.delete(id);
       for (const [key, a] of actionCheckpoints) if (a.conversationId === id) actionCheckpoints.delete(key);
+      for (const [key, w] of workflowPlans) if (w.conversationId === id) workflowPlans.delete(key);
       links.chat.delete(id);
       for (const [fid, f] of sentFiles) if (f.conversationId === id) sentFiles.delete(fid);
       for (const [iid, im] of images) if (im.conversationId === id) images.delete(iid);
@@ -271,7 +329,10 @@ export function createMemoryStore({ now = () => Date.now() } = {}) {
 
     async deleteMessage(conversationId, id) {
       const i = messages.findIndex((m) => m.id === id && m.conversation_id === conversationId);
-      if (i >= 0) messages.splice(i, 1);
+      if (i >= 0) {
+        messages.splice(i, 1);
+        for (const [key, w] of workflowPlans) if (w.conversationId === conversationId && w.userMessageId === id) workflowPlans.delete(key);
+      }
     },
 
     async getMessage(id) {
@@ -280,6 +341,7 @@ export function createMemoryStore({ now = () => Date.now() } = {}) {
     },
 
     async purgeExpired() {
+      for (const [key, w] of workflowPlans) if (w.expiry < now() - 86_400_000) workflowPlans.delete(key);
       for (const [key, a] of actionCheckpoints) if (Date.parse(a.expiresAt) < now() - 86_400_000) actionCheckpoints.delete(key);
       for (const c of [...conversations.values()]) {
         if (c.expires_at && Date.parse(c.expires_at) < now()) await this.deleteConversation(c.id);
@@ -511,6 +573,7 @@ export function createMemoryStore({ now = () => Date.now() } = {}) {
         if (c.tenant_id === tenantId && c.owner_type === ownerType && c.owner_id === ownerId) {
           conversations.delete(id);
           for (const [key, a] of actionCheckpoints) if (a.conversationId === id) actionCheckpoints.delete(key);
+          for (const [key, w] of workflowPlans) if (w.conversationId === id) workflowPlans.delete(key);
           links.chat.delete(id);
           for (let i = messages.length - 1; i >= 0; i--) if (messages[i].conversation_id === id) messages.splice(i, 1);
         }

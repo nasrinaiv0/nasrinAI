@@ -317,6 +317,50 @@ export function createSupabaseStore({ url, serviceKey, fetchImpl = fetch, timeou
       return result;
     },
 
+    async createWorkflowPlan({ id, conversationId, tenantId, ownerId, userMessageId, version, actionIds }) {
+      assertOwner('user', ownerId);
+      const result = await request('POST', 'rpc/create_workflow_plan', {
+        body: { p_id: id, p_conversation: conversationId, p_tenant: tenantId, p_owner: ownerId, p_message: userMessageId, p_version: version, p_actions: actionIds }
+      });
+      if (!['created','existing','conflict','invalid','expired','not_found'].includes(result)) throw new UpstreamError('invalid workflow plan response');
+      return result;
+    },
+
+    async workflowStep({ id, tenantId, ownerId, ordinal, op }) {
+      assertOwner('user', ownerId);
+      const result = await request('POST', 'rpc/workflow_step', {
+        body: { p_id: id, p_tenant: tenantId, p_owner: ownerId, p_ordinal: ordinal, p_op: op }
+      });
+      if (!['claimed','pending','running','succeeded','rejected','uncertain','cancelled','blocked','expired','invalid','not_found'].includes(result)) throw new UpstreamError('invalid workflow step response');
+      return result;
+    },
+
+    async getWorkflowPlan({ id, tenantId, ownerId }) {
+      assertOwner('user', ownerId);
+      const result = await request('POST', 'rpc/get_workflow_plan', { body: { p_id: id, p_tenant: tenantId, p_owner: ownerId } });
+      if (result === null) return null;
+      if (!result || result.id !== id || !Number.isInteger(result.version) || result.version < 1 || result.version > 100 ||
+          typeof result.expires_at !== 'string' || !Number.isFinite(Date.parse(result.expires_at)) ||
+          !['pending','running','succeeded','blocked','expired'].includes(result.status) ||
+          !Array.isArray(result.steps) || result.steps.length < 1 || result.steps.length > 32 ||
+          !result.steps.every((s,i) => s && s.ordinal === i+1 && ['pending','running','succeeded','rejected','uncertain','cancelled'].includes(s.state))) throw new UpstreamError('invalid workflow progress response');
+      return { id: result.id, version: result.version, expires_at: result.expires_at, status: result.status,
+        steps: result.steps.map(({ ordinal, state }) => ({ ordinal, state })) };
+    },
+
+    async listWorkflowPlans({ conversationId, tenantId, ownerId }) {
+      assertOwner('user', ownerId);
+      const rows = await request('POST','rpc/list_workflow_plans',{body:{p_conversation:conversationId,p_tenant:tenantId,p_owner:ownerId}});
+      if (!Array.isArray(rows) || rows.length > 20 || rows.some(r => !r || !UUID.test(String(r.id)) ||
+        !Number.isInteger(r.version) || r.version < 1 || r.version > 100 ||
+        typeof r.expires_at !== 'string' || !Number.isFinite(Date.parse(r.expires_at)) ||
+        !['pending','running','succeeded','blocked','expired'].includes(r.status) ||
+        !Array.isArray(r.steps) || r.steps.length < 1 || r.steps.length > 32 ||
+        !r.steps.every((s,i) => s && s.ordinal === i+1 && ['pending','running','succeeded','rejected','uncertain','cancelled'].includes(s.state)))) throw new UpstreamError('invalid workflow list response');
+      return rows.map(r => ({id:r.id,version:r.version,expires_at:r.expires_at,status:r.status,
+        steps:r.steps.map(({ordinal,state})=>({ordinal,state}))}));
+    },
+
     async getConversation(id) {
       if (!UUID.test(String(id))) return null;
       const rows = await request('GET', `conversations?id=eq.${id}&select=${CONVERSATION_COLUMNS}&limit=1`);
