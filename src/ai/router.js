@@ -48,7 +48,6 @@ export function createRouter({ providers, config, logger, now = () => Date.now()
   async function call(key, spec, req, fallback, attempts = []) {
     if (req.signal?.aborted) throw Object.assign(new ProviderError('stopped', 'stopped by the person'), { providerNotCalled: attempts.length === 0 });
     const p = providers[key];
-    attempts.push({ provider: key, model: spec.model, effort: spec.effort });
     const external = caps(p).dataLeavesServer;
     const messages = external && config.ai.redactExternal
       ? req.messages.map((m) => (m.role === 'tool' ? m : { ...m, content: redactForProvider(m.content || '') }))
@@ -65,6 +64,16 @@ export function createRouter({ providers, config, logger, now = () => Date.now()
       if (err && typeof err === 'object') err.providerNotCalled = true;
       throw err;
     }
+    // Reservation acquisition can yield while the person presses Stop.
+    // Release only this unused hold; any earlier provider attempt still counts.
+    if (req.signal?.aborted) {
+      if (spendReservation) {
+        try { await spendHooks.release(spendReservation); }
+        catch (err) { logger.error('unused provider spend reservation remains held', { provider: key, model: spec.model }); }
+      }
+      throw Object.assign(new ProviderError('stopped', 'stopped by the person'), { providerNotCalled: attempts.length === 0 });
+    }
+    attempts.push({ provider: key, model: spec.model, effort: spec.effort });
     let out;
     try {
       out = await p.generate({ ...providerReq, messages, model: spec.model,
