@@ -1,3 +1,13 @@
+## Artifacts: preview and run code in the chat — 2026-12-04
+
+- Owner request: NasrinAI can create advanced artifacts and run and preview code inside the chat.
+- Finished ```html/```svg blocks get **Preview** (a live page in the chat, Reload, Full screen, Download); ```js blocks get **Run** (console output); ```python blocks get **Run** through the server's existing isolated Vercel Sandbox (`POST /v1/code/run`, signed-in only, same hourly limit as the `run_code` tool). `public/artifact.js` (typed with `// @ts-check` + JSDoc), buttons in `public/format.js`, handler in `public/app.js`, styles in `public/app.css`.
+- Isolation: `public/artifact/frame.html` runs in `<iframe sandbox="allow-scripts">` (opaque origin: no cookies, storage, API or navigation) with its own `ARTIFACT_CSP` (`src/http/headers.js`, `vercel.json`): no network, forms, frames or external resources; only NasrinAI may frame it. JavaScript runs in a Worker and is stopped after 10 seconds. The app page keeps its strict policy; `frame-src` gained `'self'` to embed the frame, and the page policy no longer applies to `/artifact/`.
+- `src/ai/prompt.js`: asks for one complete, self-contained HTML document for pages/apps/demos (external resources are blocked) and never to claim code ran unless a tool ran it.
+- Privacy Notice updated (Run button; Preview/JS run stay in the browser) and version bumped to 2026-12-04 (`LEGAL_PRIVACY_VERSION`). Terms unchanged.
+- Tests: `test/artifacts.test.js` (7: buttons only on finished blocks, frame isolation rules, CSP contents, vercel.json/server header parity, `/v1/code/run` auth/validation/runner, prompt). Checked in Chromium: interactive HTML preview works, `document.cookie` → SecurityError, `fetch` blocked, JS console output, `while(true)` stopped after 10 s with the chat responsive, guest Python run → "Sign in to run code.", phone layout and full screen without overflow.
+- Docs: `docs/artifacts.md`, `CLAUDE.md`. Rollback: revert.
+
 ## Fix: free-model 429s blocked the GPT-6 Luna fallback ("cannot answer right now") — 2026-12-04
 
 - Owner report (phone screenshot): "hi" → "NasrinAI cannot answer right now." Production logs for that turn: four Nemotron `:free` models were not in OpenRouter's live catalog (rejected locally, no request sent), then `google/gemma-4-26b-a4b-it:free` and `google/gemma-4-31b-it:free` answered 429. Two 429s marked the whole OpenRouter gateway unavailable for the turn, so the designed GPT-6 Luna fallback for free Quick (`quick-free-fallback`, "the backup for any task once every eligible free model has failed") was skipped and the turn failed.

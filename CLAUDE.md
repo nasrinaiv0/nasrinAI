@@ -89,6 +89,7 @@ push and PR. Vercel builds a preview for every PR.
   Production model billing comes from providers; `pricing.js` + `config/model-prices.json`
   remain for legacy offline tooling only. See `docs/routing.md`.
 - `nasrinai_ai/` + `api/py/` — Python AI services (ADR-005, `docs/python-ai.md`): phase 1 link reader (`PY_LINK_READER`), phase 2a citations (`PY_CITE`), each opt-in with a JavaScript fallback; parity fixtures from `scripts/py-parity/`.
+- Artifacts — Preview (HTML/SVG) and Run (JavaScript in the browser, Python in the sandbox via `POST /v1/code/run`) on code blocks; isolated offline frame `public/artifact/frame.html` with its own `ARTIFACT_CSP` (`docs/artifacts.md`).
 - `src/web/` — SSRF-safe link reader and web search (`docs/web.md`); `cite.js` + `public/cite.js` — citations, facts only, 7 styles (`docs/citations.md`).
 - `src/images.js`, `src/ai/image.js` — pictures: tiers (`IMAGE_TIER_n_*`), Gemini / GPT Image / OpenRouter; provider billing with plan/rate limits.
 - `src/ai/professions.js`, `src/ai/professional.js` — Professional AI registry and orchestrator (`docs/professional.md`).
