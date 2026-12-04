@@ -5,12 +5,22 @@
 - **Verification:** Compared upstream and destination blob hashes and modes, validated all 15 skill headers, and passed syntax checks for nine Bash files and three JavaScript files. The initial CI test and database jobs passed. Documentation Gate flagged the missing entry, and the dependency audit flagged `cross-spawn@7.0.6` from the unchanged base lockfile.
 - **Documentation follow-up:** This entry records the initial import and resolves the missing-changelog finding. The latest PR checks remain the release gate. Roll back by reverting PR #733.
 - **Dependency audit follow-up:** Sync the merged fix from PR #734 into this branch. The synced lockfile uses `cross-spawn@7.1.2`, and the existing audit threshold remains in force.
+- **Python integrity check:** Preserve the pinned Superpowers files and add a standard-library check for the 15 skill entrypoints and license. Sync the latest main Python test workflow so it runs the new check. Python 3.12 validated the real import and passed five tests, including missing and malformed metadata fixtures. No website or deployment changes.
 
 ## Patch the transitive cross-spawn dependency — 2026-12-04
 
 - Refresh the locked `cross-spawn` package from `7.0.6` to `7.1.2` through the existing `execa` range. This addresses GitHub advisories `GHSA-ghv9-86vm-4v8m` and `GHSA-m6qr-m48x-3xhh`. `package.json` and the other lockfile records are preserved.
 - Local verification at the current production source revision reproduced the audit failure on the base lockfile. The candidate passed registry integrity comparison, `npm ci --ignore-scripts`, a byte-identical lockfile regeneration, and `npm audit --audit-level=high` with zero findings.
 - This branch changes no application code, credentials, production configuration, or migrations. GitHub CI remains the merge gate. Revert the update if install compatibility regresses. The production quota startup failure is tracked independently.
+
+## Python AI services, phase 1: link reader — 2026-12-04
+
+- Owner request: move NasrinAI's AI work to Python (skills, RAG, agents, crawl/fetch, research), keep auth, payments, NCC and Connect in JavaScript, and move the browser app to TypeScript later. Recorded in `docs/decisions/005-python-ai-services.md` (amends ADR-002 for Python services: standard library first, packages only by ADR). Plan and phases in `docs/python-ai.md`.
+- `nasrinai_ai/web/read_link.py` + `api/py/read_link.py`: Python link reader and same-site crawl as a Vercel Python function. It uses only the standard library and connects to the exact public address it checked. The endpoint needs `PY_AI_SECRET`; without it every request is refused.
+- `src/web/py-ai.js`, `src/web/read-link.js`, `src/config.js`, `src/main.js`: opt-in `PY_LINK_READER` (with `PY_AI_URL`, `PY_AI_SECRET`). When Python cannot answer, the JavaScript reader answers with the same checks. Off by default, so there is no behaviour change on deploy.
+- Fix found by the parity tests: the JavaScript URL check let `localhost.` (trailing dot) through. The connect-time address check still blocked it; the URL check now refuses it too.
+- Tests: `test/fixtures/read-link-parity.json` (generated from the JavaScript reader), `test/test_py_read_link.py` (16 Python tests: parity, DNS-rebinding pinning, redirects, size and type limits, crawl, endpoint auth), `test/py-ai-reader.test.js` (5 Node tests). CI runs the Python tests.
+- No schema migration, no new packages, no data-collection change (legal docs unchanged). Rollback: `PY_LINK_READER=false`, or revert the PR.
 
 ## PR #732 — prevent spurious tool gating for numeric writing prompts — 2026-11-06
 

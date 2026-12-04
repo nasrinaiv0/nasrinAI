@@ -4,6 +4,8 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './http/app.js';
+import { useRemoteReader } from './web/read-link.js';
+import { createPythonReader } from './web/py-ai.js';
 import { createOwnerConsole } from './owner-console.js';
 import { createStatic } from './http/static.js';
 import { createGateway } from './gateway/index.js';
@@ -114,6 +116,8 @@ function createSemanticCacheClient({ url, secretKey, fetchImpl = fetch }) {
 // Wires the real dependencies together. Tests call createApp with fakes instead.
 export function buildApp({ config, logger }) {
   for (const w of config.warnings || []) logger.error('setting ignored', { problem: w });
+  // Optional Python link reader (ADR-005); the JavaScript reader stays the fallback.
+  useRemoteReader(config.web?.python ? createPythonReader({ ...config.web.python, logger }) : null);
   let store;
   let verifyUser = null;
   if (config.supabaseUrl) {

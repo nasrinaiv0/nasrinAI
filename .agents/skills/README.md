@@ -12,3 +12,5 @@ The Superpowers import preserves each skill's companion files, including its ref
 The files live under `.agents/skills/<skill-name>/SKILL.md` for discovery by compatible coding agents. They support development, testing, reviews, specifications, debugging, and handoffs. They **do not grant website users OS, repository, network, or tool access** or automatically install as a runtime capability in NasrinAI chat.
 
 Experimental, deprecated and in-progress upstream skills are excluded. To refresh this pinned copy, review the upstream diff, security implications, links, and license, then run the existing regression suite before merging. No automatic upstream execution or runtime fetching is enabled.
+
+Run `python3 scripts/validate_superpowers_skills.py` from the repository root to check the 15 pinned Superpowers entrypoints and license file. The check reads the files without running their bundled helpers. CI runs the same check through the Python regression suite.
