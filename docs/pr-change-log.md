@@ -1,3 +1,12 @@
+## UI fixes: welcome screen, desktop header, consent dialog — 2026-12-04
+
+- Owner report (photo of nasrinai.com on a laptop): the message box covered "Hi, I'm Nasrin." Reproduced locally at 1280×640: the desktop composer was lifted a fixed 150px while the chat only reserved room for the composer itself.
+- `public/app.css`: the composer's lift is now one variable (`--dock-lift`, at most 150px on the welcome screen and 50px in a chat, less on short windows) and the chat reserves it too, so the greeting and the last reply are never under the composer; short desktop windows get a smaller hero. The desktop top bar keeps a minimum height, so the centred "Nasrin" title is no longer cut off at the window edge or drawn over the first message. Unlit model-meter bars have more contrast so the meter no longer looks like a broken icon. Rail links are never underlined (Studio was).
+- `public/index.html`: the desktop rail shows the Nasrin ball mark instead of a letter "N" (owner logo decision). The consent checkbox text is one wrapped line instead of three columns.
+- `public/app.js`: the Guest dialog's second line no longer repeats its title ("You're using NasrinAI as a Guest."). Legal and notice wording unchanged.
+- Guest dialog on short screens: wider sheet and higher start, so the checkbox and Continue fit at 1280×640 without scrolling.
+- Tests: `test/adaptive-desktop.test.js` now checks the lift contract (same 150px/50px maximums, chat reserves the lift, no fixed offsets left). Checked with Playwright at 1366×768, 1280×640, 390×844 and 320×640, light and dark; no horizontal overflow. No data, legal or server change.
+
 ## Python AI services, phase 2a: citations — 2026-12-04
 
 - Owner request (continue the Python migration, `docs/python-ai.md`): the citation lookup (`src/web/cite.js`) now also runs as a Python function.
