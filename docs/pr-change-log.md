@@ -1,3 +1,9 @@
+## Patch the transitive cross-spawn dependency — 2026-12-04
+
+- Refresh the locked `cross-spawn` package from `7.0.6` to `7.1.2` through the existing `execa` range. This addresses GitHub advisories `GHSA-ghv9-86vm-4v8m` and `GHSA-m6qr-m48x-3xhh`. `package.json` and the other lockfile records are preserved.
+- Local verification at the current production source revision reproduced the audit failure on the base lockfile. The candidate passed registry integrity comparison, `npm ci --ignore-scripts`, a byte-identical lockfile regeneration, and `npm audit --audit-level=high` with zero findings.
+- This branch changes no application code, credentials, production configuration, or migrations. GitHub CI remains the merge gate. Revert the update if install compatibility regresses. The production quota startup failure is tracked independently.
+
 ## PR #732 — prevent spurious tool gating for numeric writing prompts — 2026-11-06
 
 - A/B live Vercel Sandbox test after #731: `Explain the role of the water cycle in fifteen words.` answered successfully, but `Explain the role of the water cycle in 15 words.` returned `ai_unavailable` (streamed HTTP 200 with a `start,error` sequence). This was not a cold-start issue: `MAY_NEED_TOOLS` matched **every digit**, making harmless numeric writing prompts tool-enabled and excluding the operational Cloudflare Workers AI backup (which does not support tools). Repeated provider model fallback alone could not resolve this capability mismatch.
