@@ -44,7 +44,7 @@ NasrinAI is a standalone general-purpose AI assistant, not a food-ordering or de
    customer data. Never claim "unhackable", "100% secure" or "compliant".
 6. **Legal/business facts are the owner's**: use `[REQUIRES INPUT]`-style
    placeholders, never make up business name, address, prices or policies.
-7. **Zero runtime dependencies** (ADR-002): Node 22 built-ins only. Sole exception: the coding sandbox's two pinned packages (`@vercel/sandbox`, `@agent-browser/sandbox`), loaded on demand; `package-lock.json` is committed.
+7. **Zero runtime dependencies** (ADR-002): Node 22 built-ins only; Python AI services use the standard library unless an ADR-005 line approves a package. Sole exception: the coding sandbox's two pinned packages (`@vercel/sandbox`, `@agent-browser/sandbox`), loaded on demand; `package-lock.json` is committed.
 8. **Minimal replies** (owner's request, to save tokens): a few lines only —
    what changed, exact owner steps if any, what is needed. No summaries,
    tables or explanations unless asked. Put the effort into correct, tested
@@ -88,6 +88,7 @@ push and PR. Vercel builds a preview for every PR.
   (levels 1–5), `logic.js` (tier 0, no model), `policy.js`, and `provider-billing.js`.
   Production model billing comes from providers; `pricing.js` + `config/model-prices.json`
   remain for legacy offline tooling only. See `docs/routing.md`.
+- `nasrinai_ai/` + `api/py/` — Python AI services (ADR-005, `docs/python-ai.md`): phase 1 link reader, opt-in `PY_LINK_READER`, JavaScript fallback.
 - `src/web/` — SSRF-safe link reader and web search (`docs/web.md`); `cite.js` + `public/cite.js` — citations, facts only, 7 styles (`docs/citations.md`).
 - `src/images.js`, `src/ai/image.js` — pictures: tiers (`IMAGE_TIER_n_*`), Gemini / GPT Image / OpenRouter; provider billing with plan/rate limits.
 - `src/ai/professions.js`, `src/ai/professional.js` — Professional AI registry and orchestrator (`docs/professional.md`).

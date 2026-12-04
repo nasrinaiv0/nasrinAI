@@ -93,7 +93,8 @@ export function checkUrl(raw) {
   if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
   if (u.username || u.password) return null;
   if (u.port && u.port !== '80' && u.port !== '443') return null;
-  const host = u.hostname.replace(/^\[|\]$/g, '');
+  // A trailing dot names the same host (localhost. is localhost).
+  const host = u.hostname.replace(/^\[|\]$/g, '').replace(/\.+$/, '');
   if (net.isIP(host) && !isPublicAddress(host)) return null;
   if (/^(localhost|.*\.local|.*\.internal|metadata\.google\.internal)$/i.test(host)) return null;
   return u;
@@ -180,8 +181,17 @@ export function htmlToText(html) {
   return { title, text, ...metadata };
 }
 
+// Optional Python reader (src/web/py-ai.js). It is used only with the real
+// network (not an injected getImpl); when it cannot answer, this reader runs.
+let remote = null;
+export function useRemoteReader(reader) { remote = reader || null; }
+
 // Resolves { url, title, text } (plus the page's `html` with withHtml) or { url, error }.
 export async function readLink(raw, { maxChars = 12_000, getImpl = get, withHtml = false, allowedOrigin = null } = {}) {
+  if (remote && getImpl === get) {
+    const out = await remote.readLink(raw, { maxChars, withHtml, allowedOrigin });
+    if (out) return out;
+  }
   let u = checkUrl(raw);
   if (!u) return { url: raw, error: 'not a public web address' };
   try {
@@ -229,6 +239,10 @@ export async function readLink(raw, { maxChars = 12_000, getImpl = get, withHtml
 // still passes checkUrl and readLink's connect-time DNS/redirect protections.
 export async function crawlSite(raw, { maxPages = 5, maxCharsPerPage = 6_000, getImpl = get } = {}) {
   const limit = Math.max(1, Math.min(5, Number.isFinite(maxPages) ? Math.floor(maxPages) : 5));
+  if (remote && getImpl === get) {
+    const pages = await remote.crawlSite(raw, { maxPages: limit, maxCharsPerPage });
+    if (pages) return pages;
+  }
   const rootResult = await readLink(raw, { maxChars: maxCharsPerPage, getImpl, withHtml: true });
   if (rootResult.error) return [rootResult];
   const html = String(rootResult.html || '');
