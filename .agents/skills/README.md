@@ -1,8 +1,13 @@
 # NasrinAI development-agent skills
 
-These 27 stable engineering and productivity skills are copied from [mattpocock/skills](https://github.com/mattpocock/skills) at commit `4ae2317ddb22b046e26455e4f9c9b3aaaf62212d`.
+NasrinAI vendors 42 development skills from two MIT-licensed collections.
 
-The source is MIT licensed, copyright © Matt Pocock. See [LICENSE.mattpocock](LICENSE.mattpocock).
+| Collection | Skills | Pinned commit | License |
+|---|---:|---|---|
+| [Matt Pocock Skills](https://github.com/mattpocock/skills) | 27 | [`4ae2317`](https://github.com/mattpocock/skills/tree/4ae2317ddb22b046e26455e4f9c9b3aaaf62212d) | [LICENSE.mattpocock](LICENSE.mattpocock) |
+| [Superpowers](https://github.com/obra/superpowers) | 15 | [`22f0b46`](https://github.com/obra/superpowers/tree/22f0b463e7a5e579904dd6211a520321035526f7/skills) | [LICENSE.superpowers](LICENSE.superpowers) |
+
+The Superpowers import preserves each skill's companion files, including its references, prompts, templates, and local helpers. Compatible agents discover them from this directory. Optional features use the tools and permissions provided by the host agent. Set `SUPERPOWERS_DISABLE_TELEMETRY=1` when using the optional visual brainstorming companion to suppress its remotely hosted branding.
 
 The files live under `.agents/skills/<skill-name>/SKILL.md` for discovery by compatible coding agents. They support development, testing, reviews, specifications, debugging, and handoffs. They **do not grant website users OS, repository, network, or tool access** or automatically install as a runtime capability in NasrinAI chat.
 
