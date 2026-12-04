@@ -1,3 +1,12 @@
+## Python AI services, phase 2a: citations — 2026-12-04
+
+- Owner request (continue the Python migration, `docs/python-ai.md`): the citation lookup (`src/web/cite.js`) now also runs as a Python function.
+- `nasrinai_ai/web/cite.py`: Python port that reads pages with the phase 1 SSRF-safe reader, parses publication tags and JSON-LD, and asks Crossref for DOI records; helpers reproduce the JavaScript value rules. `api/py/cite.py`: the internal function at `/api/py/cite`.
+- `nasrinai_ai/endpoint.py`: the shared fail-closed gate (Bearer `PY_AI_SECRET`, 8 KB body, JSON object) and HTTP handler, now used by both Python functions; an unexpected error answers a plain 500 without a trace. `api/py/read_link.py` uses it with unchanged behaviour (phase 1 tests unchanged and passing).
+- `src/web/py-ai.js` (`createPythonCite`), `src/web/cite.js` (`remote`), `src/config.js` (`PY_CITE`, address derived from `PY_AI_URL`), `src/main.js`: opt-in, after the Node rate limit; only a well-formed citation from Python is used, otherwise the JavaScript lookup answers. Injected test networks never go to Python.
+- Tests: `scripts/py-parity/cite.mjs` generates `test/fixtures/cite-parity.json` from the JavaScript parser (11 DOIs, 14 names, 16 pages, 5 Crossref records); `test/test_py_cite.py` (19 Python tests: parity, JavaScript value rules, lookup flow, Crossref client, endpoint gate, no-trace 500) and `test/py-ai-cite.test.js` (5 Node tests: parity, client, Python-first, fallback, config).
+- No new data collected or shared (same page/Crossref requests as before), no migration, no new packages; legal docs unchanged. Rollback: `PY_CITE=false`, or revert the PR.
+
 ## Patch the transitive cross-spawn dependency — 2026-12-04
 
 - Refresh the locked `cross-spawn` package from `7.0.6` to `7.1.2` through the existing `execa` range. This addresses GitHub advisories `GHSA-ghv9-86vm-4v8m` and `GHSA-m6qr-m48x-3xhh`. `package.json` and the other lockfile records are preserved.
