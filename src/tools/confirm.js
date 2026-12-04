@@ -26,8 +26,10 @@ export function summarize(tool, args) {
 }
 
 export function createConfirmations({ secret, store, tools, conversations, logger, now = () => Date.now() }) {
+  // Preserve v3 intent identities so already-executed actions stay deduplicated.
   const key = createHmac('sha256', String(secret)).update('nasrinai/tool-confirmations/v3').digest();
-  const sign = (payload) => createHmac('sha256', key).update(payload).digest();
+  const signingKey = createHmac('sha256', String(secret)).update('nasrinai/tool-confirmations/v4').digest();
+  const sign = (payload) => createHmac('sha256', signingKey).update(payload).digest();
   const registryFor = (caller) => (tools.forCaller ? tools.forCaller(caller) : tools);
 
   function read(caller, token) {
@@ -38,7 +40,7 @@ export function createConfirmations({ secret, store, tools, conversations, logge
     if (given.length !== want.length || !timingSafeEqual(given, want)) throw new HttpError(400, 'invalid_action', 'This request is no longer valid. Please ask again.');
     let p;
     try { p = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')); } catch { throw new HttpError(400, 'invalid_action', 'This request is no longer valid. Please ask again.'); }
-    if (p.v !== 3) throw new HttpError(400, 'invalid_action', 'This request is no longer valid. Please ask again.');
+    if (p.v !== 4) throw new HttpError(400, 'invalid_action', 'This request is no longer valid. Please ask again.');
     if (p.t !== caller.tenantId || p.a !== caller.actor.type || p.i !== caller.actor.id) throw new HttpError(404, 'not_found', 'Not found.');
     if (!(p.e > now())) throw new HttpError(410, 'action_expired', 'This action has expired. Ask again.');
     return p;
@@ -61,7 +63,55 @@ export function createConfirmations({ secret, store, tools, conversations, logge
     }
   }
 
+  const workflowScope = p => ({ id: p.w.id, tenantId: p.t, ownerId: p.i });
+  async function claimWorkflow(p) {
+    if (!p.w) return;
+    const w = workflowScope(p);
+    // A previous process may have committed its action evidence before updating
+    // the workflow. Reconcile predecessors before checking the next claim.
+    for (let ordinal = 1; ordinal < p.w.ordinal; ordinal++) {
+      if (await store.workflowStep({ ...w, ordinal, op: 'observe' }) !== 'succeeded')
+        throw new HttpError(409, 'workflow_blocked', 'Complete the previous verified step first.');
+    }
+    const state = await store.workflowStep({ ...w, ordinal: p.w.ordinal, op: 'claim' });
+    if (state === 'claimed') return;
+    if (state === 'expired') throw new HttpError(410, 'action_expired', 'This workflow has expired.');
+    if (state === 'not_found') throw new HttpError(404, 'not_found', 'Not found.');
+    if (state === 'blocked') throw new HttpError(409, 'workflow_blocked', 'Complete the previous verified step first.');
+    throw new HttpError(409, 'action_used', 'This step was already claimed. Check the external system before trying again.');
+  }
+  async function observeWorkflow(p) {
+    if (!p.w) return;
+    try { await store.workflowStep({ ...workflowScope(p), ordinal: p.w.ordinal, op: 'observe' }); }
+    catch { logger.warn('workflow observation unavailable; action checkpoint retained'); }
+  }
+
   return {
+    // Only called by the server after the registry validates proposed actions.
+    // One immutable plan per saved user turn. Different proposals on regeneration
+    // are refused instead of silently changing the original approval order.
+    async bindWorkflow(caller, { cards, conversationId, userMessage }) {
+      if (caller.actor.type !== 'user') return cards.slice(0, 1);
+      const unique = new Map();
+      for (const card of cards) {
+        const p = read(caller, card.token);
+        if (p.c !== conversationId || p.w) throw new Error('invalid workflow card');
+        if (!unique.has(p.id)) unique.set(p.id, { card, p });
+      }
+      const actions = [...unique.values()];
+      const id = userMessage.id;
+      const bound = actions.map(({ card, p }, index) => {
+        const payload = b64(JSON.stringify({ ...p, w: { id, ordinal: index + 1 } }));
+        if (payload.length > 6000) throw new HttpError(400, 'invalid_action', 'This action is too large to confirm.');
+        return { ...card, token: payload + '.' + sign(payload).toString('base64url'), workflow: { id, ordinal: index + 1, total: actions.length } };
+      });
+      const state = await store.createWorkflowPlan({ id, conversationId, tenantId: caller.tenantId, ownerId: caller.actor.id,
+        userMessageId: userMessage.id, version: 1, actionIds: actions.map(({ p }) => p.id) });
+      if (state !== 'created' && state !== 'existing')
+        throw new HttpError(state === 'expired' ? 410 : 409, 'workflow_unavailable', 'The saved action plan cannot be changed. Check previous actions before starting a new request.');
+      return bound;
+    },
+
     // A pending action for a tool call that needs confirmation.
     // args: the call's arguments (string or object), already checked by the registry.
     async create(caller, { name, args, conversationId, userMessage = null }) {
@@ -86,7 +136,7 @@ export function createConfirmations({ secret, store, tools, conversations, logge
         id = digest.slice(0, 8) + '-' + digest.slice(8, 12) + '-8' + digest.slice(13, 16)
           + '-a' + digest.slice(17, 20) + '-' + digest.slice(20, 32);
       }
-      const p = { v: 3, id, t: caller.tenantId, a: caller.actor.type, i: caller.actor.id, n: name, g: parsed, c: conversationId, e: expires };
+      const p = { v: 4, id, t: caller.tenantId, a: caller.actor.type, i: caller.actor.id, n: name, g: parsed, c: conversationId, e: expires };
       const payload = b64(JSON.stringify(p));
       return { token: `${payload}.${sign(payload).toString('base64url')}`, tool: name, risk: tool.risk, summary: summarize(tool, parsed), expires_at: new Date(p.e).toISOString() };
     },
@@ -95,6 +145,7 @@ export function createConfirmations({ secret, store, tools, conversations, logge
     async confirm(caller, token) {
       const p = read(caller, token);
       const conv = await conversations.get(caller, p.c);   // owner-checked
+      await claimWorkflow(p);
       await spend(p);
       const reg = await registryFor(caller);
       let result;
@@ -103,12 +154,14 @@ export function createConfirmations({ secret, store, tools, conversations, logge
       } catch (err) {
         const msg = err instanceof ToolError ? err.message : 'The action could not finish.';
         await finish(p, 'uncertain');
+        await observeWorkflow(p);
         const m = await conversations.add(conv, 'assistant', `Could not verify the action outcome: ${msg} Check the external system before trying again.`);
         logger.warn('confirmed action failed', { tool: p.n, code: err.code || 'error' });
         return { ok: false, message: { id: m.id, role: 'assistant', content: m.content } };
       }
       const ok = result?.ok === true;
       await finish(p, ok ? 'succeeded' : result?.ok === false ? 'rejected' : 'uncertain');
+      await observeWorkflow(p);
       const text = ok ? `Done: ${summarize(reg.get(p.n), p.g)}.` : result?.ok === false
         ? `The business system reported failure (status ${Number(result.status) || 'unknown'}). Check it before trying again.`
         : 'Could not verify the action outcome. Check the external system before trying again.';
@@ -120,7 +173,9 @@ export function createConfirmations({ secret, store, tools, conversations, logge
     async cancel(caller, token) {
       const p = read(caller, token);
       await conversations.get(caller, p.c);
+      await claimWorkflow(p);
       await spend(p, true);
+      await observeWorkflow(p);
       return { cancelled: true };
     }
   };

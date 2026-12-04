@@ -413,7 +413,8 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
     const project = !fastGreeting && !only && projects && caller.tenantId === PLATFORM_TENANT_ID
       ? await projects.forChat(caller, conv.id) : null;
     const projectText = projectBlock(project);
-    let pending = null;   // an action waiting for the person's Confirm
+    let pending = null;   // legacy first confirmation card
+    let pendingActions = [];
     let fromLibrary = [];   // titles of the person's Library files used for this answer
     const live = opts.stream ? liveText(opts.stream) : null;
     let activeReq = null;
@@ -524,7 +525,7 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
       if (!movoScoped && communityLearning && choice.tier === 'nasrinai') {
         await tryOptional('community_learning', () => communityLearning.capture({ caller, question: typed, answer: reply, eligible: !files.length && !codeFile && !codingChat && !webSources.length && !MAY_NEED_TOOLS.test(typed) && !GITHUB_ASK.test(typed) && !GOOGLE_ASK.test(typed) }));
       }
-      return { conversation_id: conv.id, user_message_id: userMessage.id, model: choice.tier, message: publicMessage(assistant), response_metadata: responseMetadata, ...(movoScoped ? { context_scope: 'movo' } : {}), ...(codeFile ? { code_file: { id: codeFile.id, title: codeFile.title, hidden_lines: codeFile.masked } } : {}), professionals: pro ? pro.active : [], ...(fromLibrary.length ? { library: fromLibrary } : {}), ...(project ? { project: { id: project.id, name: project.name } } : {}), ...(pending ? { pending_action: pending } : {}) };
+      return { conversation_id: conv.id, user_message_id: userMessage.id, model: choice.tier, message: publicMessage(assistant), response_metadata: responseMetadata, ...(movoScoped ? { context_scope: 'movo' } : {}), ...(codeFile ? { code_file: { id: codeFile.id, title: codeFile.title, hidden_lines: codeFile.masked } } : {}), professionals: pro ? pro.active : [], ...(fromLibrary.length ? { library: fromLibrary } : {}), ...(project ? { project: { id: project.id, name: project.name } } : {}), ...(pending ? { pending_action: pending, pending_actions: pendingActions } : {}) };
     };
 
     // Requests for private system details are refused in code, before any model call.
@@ -1170,10 +1171,10 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
               content = JSON.stringify(out);
             } catch (err) {
               if (opts.signal?.aborted) throw new ProviderError('stopped', 'stopped by the person');
-              if (err instanceof ToolError && err.code === 'needs_confirmation' && confirmations && opts.confirm !== false && !pending) {
+              if (err instanceof ToolError && err.code === 'needs_confirmation' && confirmations && opts.confirm !== false && !pending && (caller.actor.type === 'user' || pendingActions.length === 0)) {
                 // Not run: the person decides, on a card the page shows.
                 try {
-                  pending = await confirmations.create(caller, { name: c.name, args: c.arguments, conversationId: conv.id, userMessage });
+                  pendingActions.push(await confirmations.create(caller, { name: c.name, args: c.arguments, conversationId: conv.id, userMessage }));
                   content = JSON.stringify({ status: 'awaiting_confirmation', note: 'Not done yet. The person must tap Confirm on the card shown in the app. Tell them briefly what will happen; do not say it is done.' });
                 } catch (confirmationError) {
                   if (confirmationError?.code !== 'action_expired') throw confirmationError;
@@ -1196,13 +1197,27 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
             i += together.length;
           }
           if (opts.signal?.aborted) throw new ProviderError('stopped', 'stopped by the person');
+          if (!pending && pendingActions.length) {
+            try {
+              pendingActions = await confirmations.bindWorkflow(caller, { cards: pendingActions, conversationId: conv.id, userMessage });
+              pending = pendingActions[0] || null;
+            } catch (err) {
+              // No unbound approval card may escape after persistence fails.
+              pendingActions = [];
+              for (let k = 0; k < results.length; k++) {
+                if (typeof results[k] === 'string' && results[k].includes('"status":"awaiting_confirmation"'))
+                  results[k] = JSON.stringify({ error: 'workflow_unavailable', message: 'Action plan could not be saved. No action was run; do not claim success.' });
+              }
+              logger.warn('workflow plan unavailable', { code: err?.code || 'error' });
+            }
+          }
           // The check that decides an automatic repair: a failed one wins.
           const checks = roundChecks.filter(Boolean);
           if (checks.length) lastCheck = [...checks].reverse().find((x) => x.failed) || checks.at(-1);
           for (let k = 0; k < calls.length; k++) results[k] = { role: 'tool', toolCallId: calls[k].id, content: results[k] };
           req = { ...req, attachments: [], messages: [...req.messages, { role: 'assistant', content: run.result.text || '', toolCalls: calls }, ...results] };
           activeReq = req;
-          if (round === toolRounds || outOfTime || now() - requestStartedAt > TOOL_TIME_BUDGET_MS) req = { ...req, tools: undefined };
+          if (pending || round === toolRounds || outOfTime || now() - requestStartedAt > TOOL_TIME_BUDGET_MS) req = { ...req, tools: undefined };
           started = now();
           activeStartedAt = started;
           const runOpts = {
