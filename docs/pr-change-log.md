@@ -4,6 +4,13 @@
 - **Impact:** The skills are discoverable by compatible development agents. The import includes optional helpers and excludes plugin manifests and hooks. It changes no app routes, authentication, database schema, production configuration, or dependencies.
 - **Verification:** Compared upstream and destination blob hashes and modes, validated all 15 skill headers, and passed syntax checks for nine Bash files and three JavaScript files. The initial CI test and database jobs passed. Documentation Gate flagged the missing entry, and the dependency audit flagged `cross-spawn@7.0.6` from the unchanged base lockfile.
 - **Documentation follow-up:** This entry records the initial import and resolves the missing-changelog finding. The latest PR checks remain the release gate. Roll back by reverting PR #733.
+- **Dependency audit follow-up:** Sync the merged fix from PR #734 into this branch. The synced lockfile uses `cross-spawn@7.1.2`, and the existing audit threshold remains in force.
+
+## Patch the transitive cross-spawn dependency — 2026-12-04
+
+- Refresh the locked `cross-spawn` package from `7.0.6` to `7.1.2` through the existing `execa` range. This addresses GitHub advisories `GHSA-ghv9-86vm-4v8m` and `GHSA-m6qr-m48x-3xhh`. `package.json` and the other lockfile records are preserved.
+- Local verification at the current production source revision reproduced the audit failure on the base lockfile. The candidate passed registry integrity comparison, `npm ci --ignore-scripts`, a byte-identical lockfile regeneration, and `npm audit --audit-level=high` with zero findings.
+- This branch changes no application code, credentials, production configuration, or migrations. GitHub CI remains the merge gate. Revert the update if install compatibility regresses. The production quota startup failure is tracked independently.
 
 ## PR #732 — prevent spurious tool gating for numeric writing prompts — 2026-11-06
 
