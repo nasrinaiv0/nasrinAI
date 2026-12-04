@@ -5,8 +5,8 @@ version as the fallback until the Python version is verified live.
 
 | Phase | Area | Status |
 |---|---|---|
-| 1 | Link reader + same-site crawl (`nasrinai_ai/web/read_link.py`, `api/py/read_link.py`) | This PR. Off by default (`PY_LINK_READER`) |
-| 2 | Web search, citations, page previews (`src/web/*`) | Planned |
+| 1 | Link reader + same-site crawl (`nasrinai_ai/web/read_link.py`, `api/py/read_link.py`) | Merged (#735). Off by default (`PY_LINK_READER`) |
+| 2 | Web search, citations, page previews (`src/web/*`) | 2a citations: this PR, off by default (`PY_CITE`). Search and previews: planned |
 | 3 | RAG: knowledge retrieval, embeddings, semantic cache (`src/knowledge`, `src/ai/embeddings.js`, `src/semanticCache.js`) | Planned |
 | 4 | Agents and tools: tool engine, MCP client, research agent (`src/tools`, `src/mcp`, `src/research*.js`) | Planned |
 | 5 | Model routing and orchestration: classify, policy, router, professional AI, planning council (`src/ai/*`) | Planned; needs the shared spend ledger from Python |
@@ -32,3 +32,30 @@ version as the fallback until the Python version is verified live.
    - `PY_AI_URL` = `https://nasrinai.com/api/py/read_link`
    - `PY_LINK_READER` = `true`
 2. Redeploy, paste a link in a chat, and check that it is read. If anything looks wrong, set `PY_LINK_READER=false`.
+
+## Phase 2a: citations
+
+- `nasrinai_ai/web/cite.py`: Python port of `src/web/cite.js` (`docs/citations.md`). It reads the page with the
+  phase 1 reader (same SSRF rules), parses its publication tags and JSON-LD, and asks Crossref for a DOI's record.
+  Small helpers reproduce the JavaScript string, truthiness and property rules the parser relies on.
+- `api/py/cite.py`: the Vercel function, at `/api/py/cite`. Same gate as the reader (`nasrinai_ai/endpoint.py`, shared
+  by both functions now): fails closed without `PY_AI_SECRET`, Bearer secret, 8 KB input, `url`/`doi` strings up to
+  2,000 characters, nothing logged, and an unexpected error answers a plain 500 with no trace.
+- `src/web/py-ai.js` (`createPythonCite`) + `remote` in `src/web/cite.js`: when `PY_CITE=true`, the lookup asks Python
+  after the Node rate limit. Only a well-formed citation is used (title, url, type, authors, `from` crossref/page);
+  anything else, including Python's own "no citation" answers, runs the JavaScript lookup. The access date is still
+  added by Node. Injected test networks never go to Python. The function's address is derived from `PY_AI_URL`
+  (`…/api/py/read_link` → `…/api/py/cite`), so there is no new address to set.
+- Parity: `test/fixtures/cite-parity.json` is generated from the JavaScript parser by
+  `node scripts/py-parity/cite.mjs` (DOIs, names, 16 pages, 5 Crossref records) and checked by
+  `test/test_py_cite.py` and `test/py-ai-cite.test.js`.
+- Known differences: dates that do not start with a year are read from a fixed list of shapes (RFC 2822, "March 2024",
+  "January 5, 2023", "5 Jan 2023", "03/04/2023"), where JavaScript's `Date` accepts more; such a date is then left out
+  rather than guessed. Crossref answers over 2 MB are refused (the JavaScript has no cap). A Crossref `type` that is not a
+  string counts as unknown (`article`) instead of being turned into text.
+
+### Owner steps to turn it on
+
+1. Phase 1's `PY_AI_URL` and `PY_AI_SECRET` must be set (above).
+2. Vercel → nasrinai → Settings → Environment Variables (Production and Preview): `PY_CITE` = `true`. Redeploy.
+3. Ask for a citation of a journal article link and of a DOI. If anything looks wrong, set `PY_CITE=false`.
