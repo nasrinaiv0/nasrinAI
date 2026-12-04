@@ -248,7 +248,17 @@ export function createMemoryStore({ now = () => Date.now() } = {}) {
       const w = workflowPlans.get(id), c = w && conversations.get(w.conversationId);
       if (!w || w.tenantId !== tenantId || !c || c.owner_type !== 'user' || c.owner_id !== ownerId ||
           (c.expires_at && Date.parse(c.expires_at) <= now())) return null;
-      const steps = w.steps.map(({ ordinal, state }) => ({ ordinal, state }));
+      // Read the same scoped action evidence used by workflowStep, without
+      // mutating the plan or claiming any action. Respect predecessor order.
+      let predecessorsVerified = true;
+      const steps = w.steps.map(({ ordinal, state, actionId }) => {
+        const a = actionCheckpoints.get(actionId);
+        if (w.expiry > now() && predecessorsVerified &&
+            ['pending','running'].includes(state) &&
+            a?.conversationId === w.conversationId && a.tenantId === tenantId) state = a.state;
+        predecessorsVerified = predecessorsVerified && state === 'succeeded';
+        return { ordinal, state };
+      });
       const status = w.expiry <= now() ? 'expired' : steps.every(s => s.state === 'succeeded') ? 'succeeded'
         : steps.some(s => ['rejected','uncertain','cancelled'].includes(s.state)) ? 'blocked'
         : steps.some(s => s.state === 'running') ? 'running' : 'pending';
