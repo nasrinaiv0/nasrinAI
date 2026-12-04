@@ -5,6 +5,14 @@
 - Tests: `test/test_py_cite.py` now checks that every file in `api/py/` defines exactly one top-level `class handler(BaseHTTPRequestHandler)`, so this cannot regress; the no-trace 500 test uses a real handler class. Both handlers were also checked over HTTP locally (fail closed with 503 when no secret is set).
 - Verify after deploy: the build log shows "Compiling Python bytecode", and `/api/py/read_link` and `/api/py/cite` answer 401 without the secret. Rollback: revert (the JavaScript fallback keeps working either way).
 
+## Fix: free-model 429s blocked the GPT-6 Luna fallback ("cannot answer right now") — 2026-12-04
+
+- Owner report (phone screenshot): "hi" → "NasrinAI cannot answer right now." Production logs for that turn: four Nemotron `:free` models were not in OpenRouter's live catalog (rejected locally, no request sent), then `google/gemma-4-26b-a4b-it:free` and `google/gemma-4-31b-it:free` answered 429. Two 429s marked the whole OpenRouter gateway unavailable for the turn, so the designed GPT-6 Luna fallback for free Quick (`quick-free-fallback`, "the backup for any task once every eligible free model has failed") was skipped and the turn failed.
+- `src/ai/policy.js`: a 429 where every attempted model is an OpenRouter `:free` variant is the free tier's own limit, not a gateway outage, so it no longer marks the gateway unavailable; the free pool is still exhausted and Luna is then tried. 429s on paid models, 401/403, 402 and 5xx keep the shared-outage rule unchanged.
+- Tests: `test/gateway-reliability.test.js` — free-model 429s reach the Luna fallback (failed before the fix); paid-model 429s still stop after two distinct models. All 11 existing gateway tests unchanged and passing.
+- Cost: Luna is a paid model; it runs only when every free model has failed, which is the behaviour already documented in `src/ai/policy.js` and the model registry. Rollback: revert.
+- Not changed here: the four Nemotron `:free` IDs in `src/config.js` are no longer in OpenRouter's live catalog (they fail locally at no cost); replacing them needs a live catalog check (the manual "Verify OpenRouter models" workflow).
+
 ## UI fixes: welcome screen, desktop header, consent dialog — 2026-12-04
 
 - Owner report (photo of nasrinai.com on a laptop): the message box covered "Hi, I'm Nasrin." Reproduced locally at 1280×640: the desktop composer was lifted a fixed 150px while the chat only reserved room for the composer itself.

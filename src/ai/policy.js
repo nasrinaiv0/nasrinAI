@@ -495,7 +495,12 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
             : upstreamStatus === 402 ? 'payment'
               : upstreamStatus === 429 ? 'rate_limit'
                 : upstreamStatus !== null && upstreamStatus >= 500 ? 'server' : null;
-          if (failureClass && spec.provider === 'openrouter'
+          // A 429 from OpenRouter's :free variants is the free tier's own limit (per model or
+          // per day); it says nothing about paid routes. Counting it as a gateway outage skipped
+          // the designed GPT-6 Luna fallback for free Quick (production, 2026-12-04).
+          const freeTierLimit = failureClass === 'rate_limit'
+            && attempts.every((a) => /:free$/i.test(a.model || ''));
+          if (failureClass && !freeTierLimit && spec.provider === 'openrouter'
             && attempts.every((a) => a.provider === spec.provider)) {
             const gatewayKey = spec.provider + ':' + failureClass;
             const models = gatewayFailureModels.get(gatewayKey) || new Set();
