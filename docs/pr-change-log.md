@@ -1,3 +1,9 @@
+## Patch the transitive cross-spawn dependency — 2026-12-04
+
+- Refresh the locked `cross-spawn` package from `7.0.6` to `7.1.2` through the existing `execa` range. This addresses GitHub advisories `GHSA-ghv9-86vm-4v8m` and `GHSA-m6qr-m48x-3xhh`. `package.json` and the other lockfile records are preserved.
+- Local verification at the current production source revision reproduced the audit failure on the base lockfile. The candidate passed registry integrity comparison, `npm ci --ignore-scripts`, a byte-identical lockfile regeneration, and `npm audit --audit-level=high` with zero findings.
+- This branch changes no application code, credentials, production configuration, or migrations. GitHub CI remains the merge gate. Revert the update if install compatibility regresses. The production quota startup failure is tracked independently.
+
 ## Python AI services, phase 1: link reader — 2026-12-04
 
 - Owner request: move NasrinAI's AI work to Python (skills, RAG, agents, crawl/fetch, research), keep auth, payments, NCC and Connect in JavaScript, and move the browser app to TypeScript later. Recorded in `docs/decisions/005-python-ai-services.md` (amends ADR-002 for Python services: standard library first, packages only by ADR). Plan and phases in `docs/python-ai.md`.
