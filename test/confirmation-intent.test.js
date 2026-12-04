@@ -1,0 +1,35 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createConfirmations } from '../src/tools/confirm.js';
+import { createToolRegistry } from '../src/tools/registry.js';
+import { createMemoryStore } from '../src/store/memory-store.js';
+
+test('regenerated cards for identical arguments and one persisted user turn share a durable claim', async () => {
+  let time = 659_000;
+  const now = () => time;
+  const store = createMemoryStore({ now });
+  const caller = { tenantId: 'tenant-a', actor: { type: 'user', id: 'user-a' } };
+  const conv = await store.createConversation({ tenantId: caller.tenantId, ownerType: caller.actor.type, ownerId: caller.actor.id });
+  const turn = await store.addMessage({ conversationId: conv.id, tenantId: caller.tenantId, role: 'user', content: 'fixture' });
+  let executions = 0;
+  const tools = createToolRegistry({ tools: [{ name: 'save_fixture', description: 'Save fixture', risk: 'write', who: ['user'], parameters: { properties: { a: { type: 'string' }, b: { type: 'string' } } }, run: () => { executions++; return { ok: true }; } }] });
+  const options = { secret: 'fixture', store, tools, now, conversations: { get: async () => conv, add: async (_, role, content) => ({ id: 'm', content }) }, logger: { info() {}, warn() {} } };
+  const a = createConfirmations(options);
+  const input = { name: 'save_fixture', conversationId: conv.id, userMessage: turn };
+  const first = await a.create(caller, { ...input, args: { a: 'one', b: 'two' } });
+  await a.confirm(caller, first.token);
+  time += 2000;
+  const b = createConfirmations(options);
+  const regenerated = await b.create(caller, { ...input, args: { b: 'two', a: 'one' } });
+  assert.notEqual(first.token, regenerated.token);
+  await assert.rejects(b.confirm(caller, regenerated.token), { code: 'action_used' });
+  assert.equal(executions, 1);
+  const changed = await b.create(caller, { ...input, args: { a: 'one', b: 'different' } });
+  await b.confirm(caller, changed.token);
+  const newTurn = await store.addMessage({ conversationId: conv.id, tenantId: caller.tenantId, role: 'user', content: 'repeat intentionally' });
+  const repeat = await b.create(caller, { ...input, userMessage: newTurn, args: { a: 'one', b: 'two' } });
+  await b.confirm(caller, repeat.token);
+  assert.equal(executions, 3);
+  time = Date.parse(turn.createdAt) + 86_400_001;
+  await assert.rejects(b.create(caller, { ...input, args: { a: 'one', b: 'two' } }), { code: 'action_expired' });
+});
