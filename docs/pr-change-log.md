@@ -1,3 +1,10 @@
+## PR #733 — import Superpowers development skills — 2026-12-04
+
+- **Skill import commit `302008dad3b7f42cbd0fae1d21c98aa18ff569b8`:** Add the 15 published Superpowers skill packages under `.agents/skills/` from `obra/superpowers@22f0b463e7a5e579904dd6211a520321035526f7`. Preserve the 80 upstream skill files, their executable modes, and the MIT license. Update the directory index. All 27 existing skills remain available.
+- **Impact:** The skills are discoverable by compatible development agents. The import includes optional helpers and excludes plugin manifests and hooks. It changes no app routes, authentication, database schema, production configuration, or dependencies.
+- **Verification:** Compared upstream and destination blob hashes and modes, validated all 15 skill headers, and passed syntax checks for nine Bash files and three JavaScript files. The initial CI test and database jobs passed. Documentation Gate flagged the missing entry, and the dependency audit flagged `cross-spawn@7.0.6` from the unchanged base lockfile.
+- **Documentation follow-up:** This entry records the initial import and resolves the missing-changelog finding. The latest PR checks remain the release gate. Roll back by reverting PR #733.
+
 ## PR #732 — prevent spurious tool gating for numeric writing prompts — 2026-11-06
 
 - A/B live Vercel Sandbox test after #731: `Explain the role of the water cycle in fifteen words.` answered successfully, but `Explain the role of the water cycle in 15 words.` returned `ai_unavailable` (streamed HTTP 200 with a `start,error` sequence). This was not a cold-start issue: `MAY_NEED_TOOLS` matched **every digit**, making harmless numeric writing prompts tool-enabled and excluding the operational Cloudflare Workers AI backup (which does not support tools). Repeated provider model fallback alone could not resolve this capability mismatch.
