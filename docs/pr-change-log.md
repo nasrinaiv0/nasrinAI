@@ -1,3 +1,9 @@
+## Continuous Intelligence retrieval and quality gate — 2026-12-04
+
+- Apply the official HTTPS host allowlist before limiting public keyword candidates and skip private queries before contacting storage or the embedding provider.
+- Add offline scoring of complete answer bundles and block individual regressions, mismatched coverage, unsafe answers, and missing retrieval evidence. A local chat test verifies official excerpts reach the model with citations.
+- Persist a stage code for partial scheduled runs that previously showed no reason. No database schema change is required.
+
 ## Fix: free-model 429s blocked the GPT-6 Luna fallback ("cannot answer right now") — 2026-12-04
 
 - Owner report (phone screenshot): "hi" → "NasrinAI cannot answer right now." Production logs for that turn: four Nemotron `:free` models were not in OpenRouter's live catalog (rejected locally, no request sent), then `google/gemma-4-26b-a4b-it:free` and `google/gemma-4-31b-it:free` answered 429. Two 429s marked the whole OpenRouter gateway unavailable for the turn, so the designed GPT-6 Luna fallback for free Quick (`quick-free-fallback`, "the backup for any task once every eligible free model has failed") was skipped and the turn failed.

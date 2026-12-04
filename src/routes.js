@@ -444,18 +444,23 @@ return { body: { sites: await connect.list(caller) } }; }
             : { enabled: false, indexed_pages: 0, indexed_chunks: 0, skipped_unchanged: 0, embedding_failures: 0 };
           const semanticEnabledWithoutEvidence = semantic.enabled === true &&
             Number(semantic.indexed_chunks || 0) === 0 && Number(semantic.skipped_unchanged || 0) === 0;
-          const failed = (result.results || []).some((item) => item.status === 'retry') ||
-            Number(knowledgeIndex.failed || 0) > 0 || Number(semantic.embedding_failures || 0) > 0 ||
-            Boolean(semantic.error_code) || semanticEnabledWithoutEvidence;
+          const semanticCode = String(semantic.error_code || '');
+          const errorCode = [
+            semanticCode && (/^[a-z0-9_]{1,64}$/.test(semanticCode) ? semanticCode : 'semantic_index_failed'),
+            Number(semantic.embedding_failures || 0) > 0 && 'embedding_failed',
+            Number(knowledgeIndex.failed || 0) > 0 && 'knowledge_index_failed',
+            (result.results || []).some((item) => item.status === 'retry') && 'crawl_retry',
+            semanticEnabledWithoutEvidence && 'semantic_no_index_activity'
+          ].find(Boolean) || null;
           const run = {
             started_at: new Date(startedAt).toISOString(), finished_at: new Date().toISOString(),
-            status: failed ? 'partial' : 'succeeded', seed_count: PROGRAMMING_DOC_SOURCES.length,
+            status: errorCode ? 'partial' : 'succeeded', seed_count: PROGRAMMING_DOC_SOURCES.length,
             crawl_processed: Math.max(0, Math.min(20, Number(result.processed) || 0)),
             indexed_pages: Math.max(0, Math.min(20, Number(semantic.indexed_pages) || 0)),
             indexed_chunks: Math.max(0, Math.min(100, Number(semantic.indexed_chunks) || 0)),
             skipped_unchanged: Math.max(0, Math.min(100, Number(semantic.skipped_unchanged) || 0)),
             embedding_failures: Math.max(0, Math.min(100, Number(semantic.embedding_failures) || 0)),
-            error_code: /^[a-z0-9_]{1,64}$/.test(String(semantic.error_code || '')) ? semantic.error_code : (Number(semantic.embedding_failures || 0) > 0 ? 'embedding_failed' : null),
+            error_code: errorCode,
             duration_ms: Math.max(0, Math.min(3600000, Date.now() - startedAt))
           };
           try { await store?.request?.('POST', 'knowledge_learning_runs', { body: run, prefer: 'return=minimal' }); }
