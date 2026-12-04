@@ -196,7 +196,7 @@ export function createGoogleIntegration({ config, logger = null, fetchImpl = (..
         const response = await fetchImpl('https://meet.googleapis.com/v2/spaces', { method:'POST', headers:{Authorization:'Bearer '+token, Accept:'application/json', 'Content-Type':'application/json'}, body:JSON.stringify({config:{accessType:'OPEN'}}), redirect:'error', signal:AbortSignal.timeout(10000) });
         const data = await response.json().catch(()=>null);
         if (!response.ok || typeof data?.meetingUri !== 'string') throw new HttpError(response.status===403?403:502,'google_meet_create_failed','Google Meet could not create a meeting. Check the Meet API and granted permission.');
-        return {source:'Connected Google Meet', created:true, meeting_uri:data.meetingUri, meeting_code:data.meetingCode||null, name:data.name||null};
+        return { ok: true,source:'Connected Google Meet', created:true, meeting_uri:data.meetingUri, meeting_code:data.meetingCode||null, name:data.name||null};
       }
     },
     {
@@ -327,7 +327,7 @@ export function createGoogleIntegration({ config, logger = null, fetchImpl = (..
         }
         const created = await googleApi('calendar/v3/calendars/primary/events', token, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(event) });
         if (!created || typeof created.id !== 'string') throw new HttpError(502, 'calendar_create_unconfirmed', 'Google did not confirm that the event was created.');
-        return { source: 'Connected Google Calendar', created: true, event: { id: created.id, summary: String(created.summary || summary), start: created.start?.dateTime || created.start?.date || startValue, end: created.end?.dateTime || created.end?.date || endValue, htmlLink: created.htmlLink || null, status: created.status || 'confirmed' } };
+        return { ok: true, source: 'Connected Google Calendar', created: true, event: { id: created.id, summary: String(created.summary || summary), start: created.start?.dateTime || created.start?.date || startValue, end: created.end?.dateTime || created.end?.date || endValue, htmlLink: created.htmlLink || null, status: created.status || 'confirmed' } };
       }
     },
     {
