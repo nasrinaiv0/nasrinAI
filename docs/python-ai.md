@@ -10,7 +10,7 @@ version as the fallback until the Python version is verified live.
 | 3 | RAG: knowledge retrieval, embeddings, semantic cache (`src/knowledge`, `src/ai/embeddings.js`, `src/semanticCache.js`) | Planned |
 | 4 | Agents and tools: tool engine, MCP client, research agent (`src/tools`, `src/mcp`, `src/research*.js`) | Planned |
 | 5 | Model routing and orchestration: classify, policy, router, professional AI, planning council (`src/ai/*`) | Planned; needs the shared spend ledger from Python |
-| 6 | Browser app to TypeScript (`public/*.js`) | Planned |
+| 6 | Browser app to TypeScript (`public/*.js`) | Theme bootstrap pilot. Other browser modules are planned. |
 
 ## Phase 1: link reader
 
@@ -32,3 +32,9 @@ version as the fallback until the Python version is verified live.
    - `PY_AI_URL` = `https://nasrinai.com/api/py/read_link`
    - `PY_LINK_READER` = `true`
 2. Redeploy, paste a link in a chat, and check that it is read. If anything looks wrong, set `PY_LINK_READER=false`.
+
+## Phase 6: browser TypeScript
+
+The pre-paint theme loader lives in `browser/theme.ts`. Run `npm run build:browser` after editing it and commit the generated `public/theme.js`. Existing HTML continues to load a synchronous classic script from `/theme.js`. The page still uses the same local-storage keys, palettes and defaults. An unreadable value affects only its own preference.
+
+The dev-only TypeScript compiler is pinned in the lockfile. `npm test` compiles to a temporary directory and compares the output with the committed asset. Vercel can serve the same static file and Node retains its existing runtime requirement. To roll back the pilot, revert its PR and redeploy through the normal release process.

@@ -7,7 +7,10 @@
     "test": "node --test",
     "check:secrets": "node scripts/check-secrets.js",
     "verify:openrouter": "node scripts/verify-openrouter-models.js",
-    "benchmark:knowledge": "node scripts/run-knowledge-benchmark.js"
+    "benchmark:knowledge": "node scripts/run-knowledge-benchmark.js",
+    "build:browser": "tsc -p tsconfig.browser.json",
+    "check:browser-build": "node scripts/check-browser-build.js",
+    "pretest": "npm run check:browser-build"
   },
   "dependencies": {
     "@vercel/sandbox": "3.8.0",
@@ -21,5 +24,8 @@
   },
   "overrides": {
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
   }
 }
