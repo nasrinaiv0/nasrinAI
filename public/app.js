@@ -2679,6 +2679,20 @@
       for (const row of rows) {
         if (!Array.isArray(row?.steps) || !row.steps.length || row.steps.length > 32) continue;
         const steps = row.steps;
+        // A previously refused approval can become eligible after its predecessor
+        // succeeds. Clear only that stale warning, never approve or execute it.
+        if (row.status === 'pending' || row.status === 'running') {
+          for (const card of log.querySelectorAll('.action-card[data-workflow-blocked="true"]')) {
+            const ordinal = Number(card.dataset.workflowOrdinal);
+            if (card.dataset.workflowId === row.id && Number.isInteger(ordinal) && ordinal > 1 &&
+                steps.find(step => step.ordinal === ordinal)?.state === 'pending' &&
+                steps.slice(0, ordinal - 1).length === ordinal - 1 &&
+                steps.slice(0, ordinal - 1).every((step, i) => step.ordinal === i + 1 && step.state === 'succeeded')) {
+              card.querySelector('.card-lede').textContent = card.dataset.workflowPrompt;
+              delete card.dataset.workflowBlocked;
+            }
+          }
+        }
         const done = steps.filter(step => step.state === 'succeeded').length;
         const detail = mk('details', 'workflow-plan');
         detail.open = existing()?.querySelector('.workflow-plan')?.open ?? true;
@@ -2728,7 +2742,12 @@
     const what = document.createElement('p');
     what.className = 'brief-summary';
     what.textContent = pa.summary;
-    if (pa.workflow) lede.textContent = 'Step ' + pa.workflow.ordinal + ' of ' + pa.workflow.total + ' — ' + lede.textContent;
+    if (pa.workflow) {
+      lede.textContent = 'Step ' + pa.workflow.ordinal + ' of ' + pa.workflow.total + ' — ' + lede.textContent;
+      card.dataset.workflowId = pa.workflow.id;
+      card.dataset.workflowOrdinal = String(pa.workflow.ordinal);
+      card.dataset.workflowPrompt = lede.textContent;
+    }
     const actions = document.createElement('div');
     actions.className = 'card-actions';
     const yes = document.createElement('button');
@@ -2745,6 +2764,7 @@
     scrollToEnd(card);
     const decide = async (path) => {
       if (busy || !current()) return;
+      delete card.dataset.workflowBlocked;
       yes.disabled = true; no.disabled = true;
       busy = true;
       try {
@@ -2758,6 +2778,7 @@
       } catch (err) {
         if (!current()) return;
         if (err.status === 409 && err.code === 'workflow_blocked') {
+          if (pa.workflow) card.dataset.workflowBlocked = 'true';
           yes.disabled = false; no.disabled = false;
         } else actions.remove();
         lede.textContent = err.message || 'This action could not be completed.';
