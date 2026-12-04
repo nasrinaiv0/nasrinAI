@@ -129,7 +129,9 @@ export function metaFromCrossref(w, doi) {
   };
 }
 
-export function createCite({ limiter, readLinkImpl = readLink, fetchImpl = fetch, now = () => new Date(), timeoutMs = 8000, contact = 'https://nasrinai.com' }) {
+// `remote` (src/web/py-ai.js createPythonCite) answers first when set; it is skipped when a test injects its own
+// network, and when it cannot answer this lookup runs with the same rules.
+export function createCite({ limiter, readLinkImpl = readLink, fetchImpl = fetch, now = () => new Date(), timeoutMs = 8000, contact = 'https://nasrinai.com', remote = null }) {
   async function crossref(doi) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -147,6 +149,10 @@ export function createCite({ limiter, readLinkImpl = readLink, fetchImpl = fetch
     const askedDoi = typeof body?.doi === 'string' ? doiOf(body.doi) : null;
     if (!url && !askedDoi) throw new HttpError(400, 'invalid_request', 'Send a web address (url) or a DOI.');
     if (!(await limiter.cite(caller))) throw new HttpError(429, 'web_limit', 'Too many lookups this hour. Please try again later.');
+    if (remote && readLinkImpl === readLink && fetchImpl === fetch) {
+      const fromPython = await remote.lookup({ url, doi: typeof body?.doi === 'string' ? body.doi : null });
+      if (fromPython) return { citation: { ...fromPython, accessed: now().toISOString().slice(0, 10) } };
+    }
     let fromPage = null;
     let doi = askedDoi || doiOf(url);
     if (url && !askedDoi) {

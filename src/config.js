@@ -581,18 +581,22 @@ export function loadConfig(env = process.env) {
     warnings.push(`${name}: use true or false. It is off until this is fixed.`);
     return false;
   };
-  const pythonReader = (() => {
-    if (!softFlag('PY_LINK_READER', env.PY_LINK_READER, 'false')) return null;
+  // Python AI functions (ADR-005, docs/python-ai.md): each area has its own opt-in flag and shares
+  // PY_AI_URL (the reader's address; the others sit beside it under /api/py/) and PY_AI_SECRET.
+  const pythonFunction = (flag, what, path) => {
+    if (!softFlag(flag, env[flag], 'false')) return null;
     const secret = String(env.PY_AI_SECRET || '').trim();
     let url = '';
     try {
       const u = new URL(String(env.PY_AI_URL || '').trim());
-      if (u.protocol === 'https:' && !u.username && !u.password) url = u.href;
+      if (u.protocol === 'https:' && !u.username && !u.password) url = path ? new URL(path, u).href : u.href;
     } catch {}
-    if (!url) { warnings.push('PY_AI_URL: use the https address of the Python reader, for example https://nasrinai.com/api/py/read_link. The Python reader is off.'); return null; }
-    if (secret.length < 32) { warnings.push('PY_AI_SECRET: at least 32 characters (openssl rand -hex 32). The Python reader is off.'); return null; }
+    if (!url) { warnings.push(`PY_AI_URL: use the https address of the Python reader, for example https://nasrinai.com/api/py/read_link. The Python ${what} is off.`); return null; }
+    if (secret.length < 32) { warnings.push(`PY_AI_SECRET: at least 32 characters (openssl rand -hex 32). The Python ${what} is off.`); return null; }
     return Object.freeze({ url, secret });
-  })();
+  };
+  const pythonReader = pythonFunction('PY_LINK_READER', 'reader', '');
+  const pythonCite = pythonFunction('PY_CITE', 'citation lookup', 'cite');
   // A bad optional limit falls back to its default with a warning instead of
   // taking the whole site down.
   const softInt = (name, value, fallback, min, max) => {
@@ -1013,7 +1017,9 @@ export function loadConfig(env = process.env) {
       googleApiKey: String(env.WEB_GOOGLE_API_KEY || '').trim(),
       googleEngineId: String(env.WEB_GOOGLE_CX || '').trim(),
       // Optional Python link reader (ADR-005). Off unless all three are set.
-      python: pythonReader
+      python: pythonReader,
+      // Optional Python citation lookup (PY_CITE); src/web/cite.js stays the fallback.
+      pythonCite
     }),
     weather: Object.freeze({ googleApiKey: String(env.GOOGLE_WEATHER_API_KEY || env.GOOGLE_MAPS_PLATFORM_API_KEY || env.GOOGLE_MAPS_API_KEY || '').trim() }),
     maps: Object.freeze({ serverApiKey: String(env.GOOGLE_MAPS_SERVER_API_KEY || env.GOOGLE_MAPS_PLATFORM_API_KEY || env.GOOGLE_MAPS_API_KEY || '').trim(), browserApiKey: String(env.GOOGLE_MAPS_BROWSER_API_KEY || '').trim() }),
