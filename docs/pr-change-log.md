@@ -1,3 +1,9 @@
+## Correct tablet Studio inspector grid placement — 2026-12-05
+
+- The visible Studio editor on frozen #744 rendered an unintended implicit third tablet grid track: 220/275/273px at 768px viewport. The desktop selector had higher specificity than the tablet inspector override. Match the selector specificity so the inspector moves below the preview on 721–1050px viewports. Mobile and desktop layouts unchanged.
+- Chromium red-green: baseline three tracks failed the two-track assertion; corrected fixture passed 320x568, 390x844, 768x1024, 844x390 and 1440x900 with zero page overflow. At 768px the grid is 220/548px and actual preview 516px; at 844px preview 592px. The fixture tests visible editor, not hidden Create/Export or authenticated interactions. Synthetic guest fixture only; no live generation or data.
+- Review actual screenshots in docs/evidence/studio-responsive; run scripts/qa-responsive-studio.mjs with isolated Playwright via PLAYWRIGHT_MODULE. Preserve existing colors, motion, tools and permissions. Independent Claude review: inspect viewport breakpoints, inspector accessibility and authenticated interactions, mobile Safari and virtual keyboard. No production changes or merge.
+
 ## Adaptive dialog dimensions for mobile, tablet and desktop — 2026-12-05
 
 - Scope: `public/app.css`, `scripts/qa-responsive-panels.mjs`, and synthetic screenshot evidence in `docs/evidence/responsive-panels/`. Replace fixed 26rem tablet/desktop dialog widths with shared responsive sizing tokens. Mobile retains bottom sheets; tablet uses 448px sign-in, 512px general dialogs and 576px library at 768px; desktop uses 480px, 608px and 704px respectively at 1440px. Limit tall settings/plans/history panels to the available dynamic viewport and use screen-appropriate spacing. Existing animation, reduced-motion behavior, markup, legal content and permissions are preserved.

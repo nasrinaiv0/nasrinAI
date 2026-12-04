@@ -479,7 +479,7 @@ body.editor-mode .studio-chat-panel{background:#171b20;border:1px solid #303843;
 @media(min-width:1200px){body.editor-mode .preview-frame{max-height:430px}}
 @media(max-width:1050px){
  body.editor-mode #editPanel{grid-template-columns:minmax(175px,220px) minmax(0,1fr);grid-template-rows:auto auto auto auto}
- body.editor-mode .editor-inspector{grid-column:1/-1;grid-row:4;border-left:0;border-top:1px solid #303640}
+ body.editor-mode .inspector.editor-inspector{grid-column:1/-1;grid-row:4;border-left:0;border-top:1px solid #303640}
  body.editor-mode .timeline-section{grid-row:3}
  body.editor-mode #exportPanel{grid-template-columns:minmax(0,1fr) 240px}
 }
