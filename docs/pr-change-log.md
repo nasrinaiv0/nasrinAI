@@ -4,6 +4,12 @@
 - Decode valid DOI escapes without aborting on unreadable bytes. Preserve available Crossref authors when an entry is empty. Move citation formatting and creative shortcuts to TypeScript, and handle incomplete dates and trailing hyphens in author initials.
 - Share path restoration between the Vercel function and Node server so the rewritten sign-in status and health routes reach the application in either entry point. Regression tests cover that route, the Python protocol, and the browser output. No database migrations are required.
 
+## Continuous Intelligence retrieval and quality gate — 2026-12-04
+
+- Apply the official HTTPS host allowlist before limiting public keyword candidates and skip private queries before contacting storage or the embedding provider.
+- Add offline scoring of complete answer bundles and block individual regressions, mismatched coverage, unsafe answers, and missing retrieval evidence. A local chat test verifies official excerpts reach the model with citations.
+- Persist a stage code for partial scheduled runs that previously showed no reason. No database schema change is required.
+
 ## Artifacts: preview and run code in the chat — 2026-12-04
 
 - Owner request: NasrinAI can create advanced artifacts and run and preview code inside the chat.

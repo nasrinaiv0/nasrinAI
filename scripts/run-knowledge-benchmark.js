@@ -1,6 +1,44 @@
+import { readFile } from 'node:fs/promises';
 import { createOpenAIEmbedder } from '../src/ai/embeddings.js';
 import { PROGRAMMING_DOC_HOSTS } from '../src/knowledge/programming-context.js';
 import { KNOWLEDGE_BENCHMARK, KNOWLEDGE_BENCHMARK_VERSION, scoreBenchmarkAnswer, compareBenchmarkRuns } from '../src/knowledge/quality-benchmark.js';
+
+function scoreAnswers(rows) {
+  if (!Array.isArray(rows) || rows.length !== KNOWLEDGE_BENCHMARK.length) throw new Error('incomplete coverage');
+  const answers = new Map();
+  for (const row of rows) {
+    if (typeof row?.id !== 'string' || typeof row.answer !== 'string' || answers.has(row.id)) throw new Error('invalid answer');
+    answers.set(row.id, row.answer);
+  }
+  return KNOWLEDGE_BENCHMARK.map((task) => {
+    if (!answers.has(task.id)) throw new Error('unknown benchmark task');
+    return scoreBenchmarkAnswer(task, answers.get(task.id));
+  });
+}
+
+async function offlineReport(path) {
+  const bundle = JSON.parse(await readFile(path, 'utf8'));
+  if (bundle?.benchmark_version !== KNOWLEDGE_BENCHMARK_VERSION) throw new Error('benchmark version mismatch');
+  const baseline = scoreAnswers(bundle.baseline);
+  const candidate = scoreAnswers(bundle.candidate);
+  return { benchmark_version: KNOWLEDGE_BENCHMARK_VERSION, mode: 'offline', baseline, candidate, comparison: compareBenchmarkRuns(baseline, candidate) };
+}
+
+const args = process.argv.slice(2);
+if (args.length) {
+  if (args.length !== 2 || args[0] !== '--answers') {
+    console.error(JSON.stringify({ error: 'invalid_arguments', usage: 'npm run benchmark:knowledge -- --answers <file>' }));
+    process.exit(2);
+  }
+  try {
+    const report = await offlineReport(args[1]);
+    console.log(JSON.stringify(report, null, 2));
+    process.exit(report.comparison.no_regression ? 0 : 1);
+  } catch {
+    console.error(JSON.stringify({ error: 'invalid_answer_bundle', benchmark_version: KNOWLEDGE_BENCHMARK_VERSION }));
+    process.exit(2);
+  }
+}
 
 const required = ['OPENAI_API_KEY', 'OPENROUTER_API_KEY', 'OPENROUTER_MODEL', 'SUPABASE_URL', 'SUPABASE_SECRET_KEY'];
 const missing = required.filter((key) => !process.env[key]);
@@ -73,4 +111,4 @@ const output = {
   interpretation: comparison.no_regression ? 'No regression on this small deterministic rubric; review per-task output before enabling wider rollout.' : 'Retrieval did not pass the no-regression gate. Keep keyword fallback and investigate failures.'
 };
 console.log(JSON.stringify(output, null, 2));
-if (!comparison.no_regression || candidate.some((row) => row.retrieval_error)) process.exitCode = 1;
+if (!comparison.no_regression) process.exitCode = 1;
