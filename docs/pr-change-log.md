@@ -8,6 +8,12 @@
 - Tests: `test/artifacts.test.js` (7: buttons only on finished blocks, frame isolation rules, CSP contents, vercel.json/server header parity, `/v1/code/run` auth/validation/runner, prompt). Checked in Chromium: interactive HTML preview works, `document.cookie` → SecurityError, `fetch` blocked, JS console output, `while(true)` stopped after 10 s with the chat responsive, guest Python run → "Sign in to run code.", phone layout and full screen without overflow.
 - Docs: `docs/artifacts.md`, `CLAUDE.md`. Rollback: revert.
 
+## Warm welcome greeting and touch/Retry polish — 2026-12-04
+
+- Owner request: instead of "Hi, I'm Nasrin.", NasrinAI greets the person warmly and briefly. The welcome now says "Good morning." / "Good afternoon." / "Good evening." / "Hello, night owl." with "How can I help today?" (or "tonight?"), from the device's own clock (`greetingFor` / `renderGreeting` in `public/app.js`). It refreshes on every new chat and when the tab comes back. No name, location or other personal data is read or sent (the server only gives the browser the email address; a name greeting would need an owner decision). Without JavaScript the page says "Hello there."
+- `public/app.css`: Retry under a failed reply is a compact pill sized to its label (it was stretched across the whole column). On touch screens the reply actions (play, copy, share, save, details, regenerate) are 40×40px targets instead of 32×36px (36px on phones under 360px wide, so they stay on one row); mouse layouts keep the compact row.
+- Tests: `test/welcome-greeting.test.js` (greeting by hour for all 24 hours, short copy, no personal data in the greeting code, refresh on new chat/tab return; Retry and touch-target rules). Checked with Playwright at 1280×640 (light/dark), iPhone 13 and 320×640: no horizontal overflow, actions on one row, Retry 64×44px on phones. No server, data or legal change.
+
 ## Fix: Python functions missing from Vercel builds — 2026-12-04
 
 - Found on production after #737 deployed: `/api/py/read_link` and `/api/py/cite` answered 404, and the build log had no Python step. #737 had replaced each file's top-level `class handler(BaseHTTPRequestHandler)` with `handler = make_handler(...)`, and Vercel only deploys a Python file that defines that class (or `app` / `def handler`) at the top level. The site kept working: Node fell back to the JavaScript reader and citations.
