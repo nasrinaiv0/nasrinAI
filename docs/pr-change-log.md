@@ -1,3 +1,8 @@
+## Chat interruption and retry recovery — 2026-12-05
+
+- Distinguish a failed request from a detected offline state. Show actionable reply recovery in the chat and keep server status, error code, and retry hints stable. Retry reuses the saved turn where known and retains edit and voice options. The server restores the original slash skill or professional when regenerating a saved turn.
+- Added HTTP regressions for the unavailable reply and restored skills. Syntax and focused chat and skill tests are part of verification. No provider, retention, permissions, or database changes.
+
 ## TypeScript runtime source baseline — 2026-12-05
 
 - Make TypeScript the editable source for executable Node, browser, script, and test files. Preserve existing runtime and deployment paths as generated artifacts. Generate the existing strict browser assets separately. Gate tests on source parity and keep generated tests as the only test entry points.
@@ -120,6 +125,12 @@
 - Tests: `test/gateway-reliability.test.js` — free-model 429s reach the Luna fallback (failed before the fix); paid-model 429s still stop after two distinct models. All 11 existing gateway tests unchanged and passing.
 - Cost: Luna is a paid model; it runs only when every free model has failed, which is the behaviour already documented in `src/ai/policy.js` and the model registry. Rollback: revert.
 - Not changed here: the four Nemotron `:free` IDs in `src/config.js` are no longer in OpenRouter's live catalog (they fail locally at no cost); replacing them needs a live catalog check (the manual "Verify OpenRouter models" workflow).
+
+## Adaptive dialog dimensions for mobile, tablet and desktop — 2026-12-05
+
+- Scope: `public/app.css`, `scripts/qa-responsive-panels.mjs`, and synthetic screenshot evidence in `docs/evidence/responsive-panels/`. Replace fixed 26rem tablet/desktop dialog widths with shared responsive sizing tokens. Mobile retains bottom sheets; tablet uses 448px sign-in, 512px general dialogs and 576px library at 768px; desktop uses 480px, 608px and 704px respectively at 1440px. Limit tall settings/plans/history panels to the available dynamic viewport and use screen-appropriate spacing. Existing animation, reduced-motion behavior, markup, legal content and permissions are preserved.
+- Reproduced the original fixed widths and short-viewport overflow in real Chromium. After settling animations, baseline settings/plans extended below 1280x640 and 844x390; candidate passed 56 geometry checks across 7 viewports and 8 dialog types. Browser layout fixture blocks app.js to isolate HTML/CSS from asynchronous state; not a full interaction or live authentication test. Captured and inspected three settled sign-in screenshots (resized JPEG copies for evidence). No real accounts, data or external AI calls.
+- Rechecked against the TypeScript runtime baseline in Chromium and Playwright WebKit. The layout fixture isolates the shipped HTML and CSS. Signed-in dialog behavior and native Safari were outside this fixture. The QA script now has a canonical TypeScript source and retains its existing runner path.
 
 ## UI fixes: welcome screen, desktop header, consent dialog — 2026-12-04
 

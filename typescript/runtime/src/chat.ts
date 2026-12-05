@@ -175,7 +175,7 @@ export function plainAsks(text) {
 }
 
 const unavailable = (retryAfter) => new HttpError(503, 'ai_unavailable',
-  'NasrinAI cannot answer right now. Please try again in a moment.', retryAfter ? { retryAfter } : {});
+  'The reply did not finish. Retry to continue.', retryAfter ? { retryAfter } : {});
 
 // Log stable internal codes, never raw upstream/database exception messages.
 const safeModelErrorCode = (kind) => ({
@@ -313,16 +313,11 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
     // Professional AI: checked before anything is spent. It shapes answers on
     // NasrinAI's own chat only; businesses' assistants keep their own behaviour.
     let selection = config.professional?.enabled === false ? null : readSelection(body.professional);
-    // Skill slash commands (/sql-query-optimization, /as-ceo …): a short system
-    // note, or the chosen professional when none was picked. Never extra access.
-    let skillCommand = typed ? resolveSkillCommand(typed) : null;
-    if (skillCommand?.kind === 'profession' && !selection && config.professional?.enabled !== false) selection = readSelection({ enabled: true, mode: 'single', ids: [skillCommand.id] });
     let codeFile = null;
     if (body.code_lines !== undefined && body.code_file_id === undefined) throw new HttpError(400, 'invalid_code_lines', 'Choose a code file before selecting lines.');
     if (body.code_file_id !== undefined) {
       if (!coding) throw new HttpError(404, 'not_found', 'Coding is not available.');
       codeFile = await coding.load(caller, body.code_file_id, body.code_lines);
-      if (!selection && config.professional?.enabled !== false) selection = readSelection({ enabled: true, mode: 'single', ids: ['software_developer'] });
     }
     if (!provider) throw unavailable();
     if (legal) await legal.require(caller);
@@ -380,7 +375,6 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
       if (regenerate) {
         userMessage = recent[lastUser];
         typed = message = userMessage.content;
-        skillCommand = resolveSkillCommand(typed);
       } else {
         await conversations.removeMessage(conv, editId);
       }
@@ -394,6 +388,12 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
     // Streaming: the page learns where its message was saved before the answer
     // comes, so Stop and Retry always refer to the right conversation.
     opts.stream?.start?.({ conversation_id: conv.id, user_message_id: userMessage.id });
+    // Retry and Regenerate resolve the skill after restoring the saved message.
+    const skillCommand = resolveSkillCommand(typed);
+    if (!selection && config.professional?.enabled !== false) {
+      const suggestedId = skillCommand?.kind === 'profession' ? skillCommand.id : codeFile ? 'software_developer' : null;
+      if (suggestedId) selection = readSelection({ enabled: true, mode: 'single', ids: [suggestedId] });
+    }
     // What Nasrin is doing, for the page's "thinking" line (a fixed word, never text).
     const stage = (name) => { try { opts.stream?.status?.(name); } catch { /* display only */ } };
     if (files.length) stage('files');
