@@ -43,7 +43,7 @@ async function format() {
   return sandbox.window.NasrinFormat;
 }
 
-test('finished html/svg blocks get Preview, js/python get Run; unfinished or other blocks get neither', async () => {
+test('finished registered blocks get their capability-specific action; unfinished and unknown blocks get neither', async () => {
   const { render } = await format();
   const buttons = (md) => {
     const { node } = render(md);
@@ -55,6 +55,16 @@ test('finished html/svg blocks get Preview, js/python get Run; unfinished or oth
   assert.deepEqual(buttons('```py\nprint(1)\n```'), [['Run', 'python']]);
   assert.deepEqual(buttons('```html\n<p>still streaming'), [], 'no button while the block is still being written');
   assert.deepEqual(buttons('```bash\nls\n```'), []);
+  for (const [alias, canonical] of Object.entries({ txt:'text', md:'markdown', json:'json', csv:'csv', yml:'yaml', xml:'xml', sql:'sql', ts:'typescript', css:'css' })) {
+    assert.deepEqual(buttons('```' + alias + '\nexample\n```'), [['Open', canonical]]);
+  }
+  for (const [alias, canonical] of Object.entries({pdf:'pdf',docx:'docx',xlsx:'xlsx',pptx:'pptx',ipynb:'ipynb',png:'png',jpg:'jpeg'})) {
+    assert.deepEqual(buttons('```' + alias + '\nexample\n```'), [['Open', canonical]]);
+  }
+  for (const [alias,canonical] of Object.entries({tsx:'tsx',jsx:'jsx',mmd:'mermaid'})) assert.deepEqual(buttons('```' + alias + '\nexample\n```'), [['Preview',canonical]]);
+  for (const alias of ['constructor', '__proto__', 'toString', 'zip', 'exe', 'bash']) {
+    assert.deepEqual(buttons('```' + alias + '\nexample\n```'), []);
+  }
   assert.deepEqual(buttons('```html\n\n```'), [], 'an empty block has nothing to preview');
 });
 
@@ -66,10 +76,12 @@ test('the artifact frame is isolated: opaque-origin sandbox, own offline policy,
   assert.match(artifact, /frames\.get\(/, 'only messages from a frame this page opened are handled');
   assert.match(artifact, /RUN_LIMIT_MS = 10_000/);
   assert.match(frame, /e\.source !== parent/);
+  assert.match(frame, /m\.kind !== 'js'/);
+  assert.doesNotMatch(frame, /renderHtml|DOMParser/);
   assert.match(frame, /new Worker\(url\)/, 'plain JavaScript runs in a worker so a loop cannot freeze the chat');
   assert.doesNotMatch(frame, /\bsrc=|href=|https?:\/\//, 'the frame loads nothing from anywhere');
   assert.match(app, /window\.NasrinArtifact\?\.open\(/);
-  assert.match(app, /api\('\/v1\/code\/run'/);
+  assert.match(app, /request\('\/v1\/code\/run'/);
   assert.match(index, /<script src="\/artifact\.js" defer><\/script>/);
 });
 

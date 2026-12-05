@@ -4837,3 +4837,48 @@ body.artifact-open { overflow: hidden; }
   .reply-actions > .act,
   .reply-actions > .act.reply-details-toggle { flex-basis: 2.25rem !important; width: 2.25rem !important; min-width: 2.25rem !important; max-width: 2.25rem !important; }
 }
+
+
+/* Artifact workspace: compact, wrapping controls and bounded plain-source views. */
+.artifact-workspace-tools { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; padding:.55rem .7rem; border-bottom:1px solid var(--line); }
+.artifact-tool, .artifact-history { font:inherit; font-size:.76rem; color:var(--ink); background:var(--paper); border:0; border-radius:.55rem; padding:.55rem .65rem; min-height:2.25rem; max-width:100%; }
+.artifact-note { flex:1 0 100%; font-size:.72rem; color:var(--ink-3); }
+.artifact-editor, .artifact-source { box-sizing:border-box; width:100%; margin:0; padding:.8rem; font: .8rem/1.6 ui-monospace,monospace; color:var(--ink); background:var(--paper); border:0; white-space:pre-wrap; overflow-wrap:anywhere; overflow:auto; }
+.artifact-editor { min-height:10rem; resize:vertical; border-bottom:1px solid var(--line); }
+.artifact-source { max-height:26rem; }
+.artifact-editor[hidden], .artifact-tool[hidden] { display:none; }
+.artifact.is-full .artifact-stage { overflow:auto; }
+.artifact.is-full .artifact-source { max-height:none; }
+.artifact-tool:focus-visible, .artifact-history:focus-visible, .artifact-editor:focus-visible, .artifact-btn:focus-visible { outline:2px solid currentColor; outline-offset:-2px; }
+@media(max-width:440px) { .artifact-head { flex-wrap:wrap; } .artifact-status { flex-basis:20%; } .artifact-workspace-tools { gap:.3rem; } }
+@media(pointer:coarse) { .artifact-tool, .artifact-history { min-height:44px; } }
+
+
+/* Source editor and preview share one pane grid; phones retain a vertical reading order. */
+.artifact-panes { display:grid; grid-template-columns:minmax(0,1fr); min-width:0; }
+.artifact-preview-pane { min-width:0; overflow:auto; }
+.artifact-panes.is-editing .artifact-editor { min-height:12rem; resize:vertical; }
+.artifact-raster { display:block; max-width:100%; max-height:28rem; height:auto; width:auto; margin:0 auto; object-fit:contain; }
+.artifact.is-full .artifact-panes { flex:1; min-height:0; overflow:auto; }
+.artifact.is-full .artifact-preview-pane { display:flex; flex-direction:column; }
+.artifact.is-full .artifact-raster { max-height:100%; }
+.artifact-tool:disabled { opacity:.6; cursor:wait; }
+@media(min-width:760px) {
+  .artifact.is-full .artifact-panes.is-editing { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+  .artifact.is-full .artifact-panes.is-editing .artifact-editor { height:100%; min-height:0; resize:none; border-right:1px solid var(--line); border-bottom:0; }
+}
+@media(prefers-reduced-motion:no-preference) { .artifact-tool { transition:background-color 140ms ease, opacity 140ms ease; } }
+
+.artifact-document-preview { padding:.8rem; max-height:28rem; overflow:auto; }
+.artifact-grid-preview { border-collapse:collapse; width:max-content; min-width:100%; font-size:.78rem; color:var(--ink); }
+.artifact-grid-preview td { padding:.55rem .65rem; border:1px solid var(--line); min-width:5rem; max-width:16rem; overflow-wrap:anywhere; }
+.artifact-grid-preview tr:nth-child(even) { background:var(--paper); }
+.artifact-slide-preview { aspect-ratio:16/9; min-height:10rem; border:1px solid var(--line); border-radius:.7rem; margin-bottom:.6rem; padding:1rem; overflow:auto; color:var(--ink); background:var(--paper); }
+.artifact-slide-preview h3 { font-size:clamp(1rem,2.5vw,1.4rem); margin:.5rem 0; overflow-wrap:anywhere; }
+.artifact-slide-preview p { font-size:.85rem; white-space:pre-wrap; overflow-wrap:anywhere; }
+.artifact.is-full .artifact-document-preview { max-height:none; }
+
+
+.artifact-interaction .artifact-raster {cursor:crosshair;}
+.artifact-coordinate {width:6.8rem;min-width:0;box-sizing:border-box;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:.55rem;padding:.5rem;font:inherit;font-size:.8rem;}
+.artifact-coordinate:focus-visible {outline:2px solid currentColor;outline-offset:2px;}

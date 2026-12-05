@@ -46,30 +46,13 @@
     worker.onerror = (e) => { e.preventDefault(); send('console', { level: 'error', text: e.message || 'Error' }); send('done', {}); };
   };
 
-  // HTML and SVG replace this page; their own scripts run once, in order.
-  const renderHtml = (code, kind) => {
-    const source = kind === 'svg'
-      ? '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%}body{display:grid;place-items:center}svg{max-width:100%;height:auto}</style></head><body>' + code + '</body></html>'
-      : code;
-    const doc = new DOMParser().parseFromString(source, 'text/html');
-    document.documentElement.replaceWith(document.importNode(doc.documentElement, true));
-    for (const old of Array.from(document.querySelectorAll('script'))) {
-      const fresh = document.createElement('script');
-      for (const a of Array.from(old.attributes)) fresh.setAttribute(a.name, a.value);
-      fresh.textContent = old.textContent;
-      old.replaceWith(fresh);
-    }
-    document.dispatchEvent(new Event('DOMContentLoaded'));
-    dispatchEvent(new Event('load'));
-    send('done', {});
-  };
-
+  // Active HTML and SVG are never executed in this frame. Only a JavaScript worker is allowed.
   addEventListener('message', (e) => {
     const m = e.data;
     if (started || e.source !== parent || !m || m.nasrinArtifact !== 1 || m.type !== 'render') return;
-    if (typeof m.code !== 'string' || m.code.length > LIMIT || !['html', 'svg', 'js'].includes(m.kind)) return;
+    if (typeof m.code !== 'string' || m.code.length > LIMIT || m.kind !== 'js') return;
     started = true;
-    try { if (m.kind === 'js') runJs(m.code); else renderHtml(m.code, m.kind); }
+    try { runJs(m.code); }
     catch (err) { report('error', [err]); send('done', {}); }
   });
   send('ready', {});

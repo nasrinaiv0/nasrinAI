@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { HttpError } from './http/errors.js';
 import { UUID, PLATFORM_TENANT_ID } from './tenants.js';
 
@@ -146,6 +147,35 @@ export function createStorage({ store, config, conversations, library, logger, n
         : store.deleteSentFile({ ...who(caller), id })));
       if (!ok) throw new HttpError(404, 'not_found', 'That item is not in your Library.');
       return { deleted: true };
+    },
+
+    // Explicit binary artifact save. Store opaque attachments (never inline),
+    // use the established owner scope and existing retention/account deletion.
+    async saveArtifact(caller, input) {
+      signedIn(caller);
+      const kinds = new Set(['pdf','docx','xlsx','pptx','ipynb','png','jpeg']);
+      const { kind, data } = input || {};
+      const max = Math.min(limits.maxFileBytes, 1_500_000);
+      if (!kinds.has(kind) || typeof data !== 'string' || !data || data.length > Math.ceil(max / 3) * 4 || data.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) throw new HttpError(400, 'invalid_artifact', 'Use a supported artifact of at most 1.5 MB.');
+      const bytes = Buffer.from(data, 'base64');
+      if (!bytes.length || bytes.length > max || bytes.toString('base64') !== data) throw new HttpError(400, 'invalid_artifact', 'Invalid artifact bytes.');
+      const prefix = bytes.subarray(0, 8);
+      const valid = kind === 'pdf' ? prefix.toString('ascii').startsWith('%PDF-') :
+        ['docx','xlsx','pptx'].includes(kind) ? prefix.subarray(0,4).equals(Buffer.from([80,75,3,4])) :
+        kind === 'png' ? prefix.equals(Buffer.from([137,80,78,71,13,10,26,10])) :
+        kind === 'jpeg' ? bytes.length >= 4 && bytes[0] === 255 && bytes[1] === 216 && bytes.at(-2) === 255 && bytes.at(-1) === 217 :
+        (() => { try { const nb = JSON.parse(bytes.toString('utf8')); return nb?.nbformat === 4 && Array.isArray(nb.cells); } catch { return false; } })();
+      if (!valid) throw new HttpError(400, 'invalid_artifact', 'The artifact does not match its selected format.');
+      if (!store.rateHit || !store.addSentFile || !store.listSentFiles) throw new HttpError(503, 'storage_unavailable', 'Artifact storage is not available.');
+      const allowed = await guard(() => store.rateHit('artifact_save:' + caller.tenantId + ':' + caller.actor.id, 3600, 20));
+      if (!allowed?.allowed) throw new HttpError(429, 'artifact_save_limited', 'Too many artifact saves. Try again later.');
+      const existing = await guard(() => store.listSentFiles(who(caller)));
+      // The underlying list is capped at 500; never calculate a quota from a
+      // potentially incomplete inventory. The existing store has no atomic quota.
+      if (existing.length >= 500 || existing.reduce((n, f) => n + f.size, 0) + bytes.length > limits.maxBytes) throw new HttpError(409, 'storage_full', 'Your Library storage is full.');
+      const name = 'artifact-' + new Date(now()).toISOString().replace(/[:.]/g, '-') + '.' + kind;
+      const id = await guard(() => store.addSentFile({ ...who(caller), conversationId: null, kind: 'file', name, mime: 'application/octet-stream', bytes }));
+      return { id, name, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
     },
 
     // A photo or file the person sent, only for that person.

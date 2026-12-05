@@ -1,3 +1,34 @@
+## Artifact acceptance and lifecycle design — 2026-12-05
+
+- Continue frozen PR #759 head a4e7f81121362288b50d94fee9f945019f65e7c4. Dedicated temporary non-production snapshot snap_4K6wXY1TkbHGdcK5WOk66QJTDqKl restored with deny-all network; real single-session React counter progressed 0 → 1 → 2 and egress probe failed. Workspace full/reduced component navigation still timed out; no workspace screenshot or download acceptance claimed.
+- Document atomic owner-scoped file quota and persistent multi-instance session lifecycle contracts, concurrency tests, independent review gates and rollback constraints in docs/artifact-acceptance.md. No application behavior, production configuration or schema changed; all previous PRs preserved.
+
+## Universal artifact workspace — offline runtime and private binary saves — 2026-12-05
+
+- Continue draft PR #759 from 373ca386d35d838db1d3c5ab746f0a6ababcfb8c. Add a dedicated locked offline compiler (React/React DOM 19.3.1, Mermaid 12.4.1, esbuild 0.28.2, TypeScript 5.9.3), allowlisted imports, strict Mermaid mode, optional dedicated browser snapshot setup, and up to four bounded coordinate-click replays in fresh disposable browser instances. No live session, external dependencies fetched at render time, or active local fallback.
+- Reuse the private owner-scoped sent_files store for explicit generated artifact binary saves, with 1.5 MB bound, signature checks, per-user rate limit, attachment-only reads and SHA-256 response. No new table, bucket or production migration. Storage quota is checked but not atomic; project saves remain disabled; signatures are not malware scanning.
+- Update privacy disclosure and setup docs within the same unreleased draft privacy revision. Isolated runtime install/audit reported zero vulnerabilities; TypeScript browser build and initial 79 focused tests passed; actual Chromium rendered React stateful button and Mermaid SVG and rejected hostile fetch after Vercel network closure. Unauthorized React import rejected even when unused. Full component viewport/browser harness and production-equivalent snapshot acceptance remain open. Independent Claude review is required; no merge, production configuration change, migration, or publication.
+- Rollback: revert continuation commits; preserve previously saved private files, all prior PRs and existing release gates.
+
+## Artifact workspace CI privacy contract correction — 2026-12-05
+
+- Exact-head CI at 2d37a413371737cfba257b5ff313903c76010fc0 reported 1,379 passed, one failed, one skipped. The only failure was test/page.test.js expecting the old privacy version 2026-12-04 in /v1/status; the legal notice and config intentionally use 2026-12-05. Dependency audit and database jobs passed.
+- Update the two status fixtures to the actual documented privacy version. Isolated rerun of page and legal tests: 47/47 passed; git diff --check passed. No runtime behavior, production setting, database or release gate changed. Fresh exact-head CI and preview required.
+
+## Universal artifact workspace — persistence and file generation — 2026-12-05
+
+- Continue draft PR #759 from ede0bb0e3dcd7198896f0ed4b1cbdbc7e9abc23d. Reuse owner-scoped Library to save/reopen immutable JSON source-version snapshots explicitly (12 versions; 200,000-character total). Project snapshot saves fail closed until atomic linking; no migration or binary object storage.
+- Add dependency-free real PDF/DOCX/XLSX/PPTX and notebook export, bounded workbook/slide previews, validated PNG/JPEG image previews, explicit one-shot notebook Python execution, expanded split-pane layout, account-pinned writes/runs and stale-response handling. PDF ASCII only; spreadsheets use literal string cells; React and Mermaid remain source-only.
+- Replace active HTML/SVG chat-frame execution with signed-in static JPEG renderer using existing prepared browser snapshot, deny-all network, 45-second disposable lifetime and per-owner rate/size bounds. No legacy HTML fallback. Existing JS worker/Python sandbox retained; actual snapshot renderer acceptance is still required.
+- Update privacy notice/version 2026-12-05 and artifact documentation. No new runtime dependency, production write, configuration change, migration, publication or merge.
+- Observed isolated Vercel sandbox results: browser TypeScript build and git diff --check passed; focused artifact/renderer/reply/Library/legal tests 45/45 passed including independent OfficeParser roundtrips for all four formats, image CRC checks, owner isolation, mock network-denied renderer contract and cleanup. Chromium process closed during first component interaction attempt; full app browser acceptance and real configured snapshot run are pending. See docs/artifacts.md for limits and independent Claude review gates. Rollback: revert continuation commit.
+
+## Universal artifact workspace increment — 2026-12-05
+
+- Base: 6a55286074c4ba9bcad3742dee94d9cdca38e398. Extend existing in-chat artifact panel rather than duplicate it. Central frozen registry, passive source formats, JSON validation, bounded session versions, source editing/export, explicit re-run, responsive controls, stale-response and frame cleanup; reject inherited syntax-highlighter keys.
+- No new runtime dependency, data persistence, provider, API, security-policy relaxation or database migration. CSV exports plain text; source-only React/Mermaid are not rendered. No production change. See docs/artifacts.md for deferred formats, security limitations and independent review gates.
+- Isolated Vercel sandbox: browser TypeScript build succeeded; targeted artifact and reply formatting tests 27/27 after fixing the inherited-key regression; full Node run encountered missing FFmpeg binary after ignore-scripts install; browser launch initially blocked by missing NSS libraries. Do not treat these as full acceptance. Draft only; verify exact-head CI, documentation gate, browser screenshots and independent review. Rollback: revert this branch's commit.
+
 ## Python web services and browser stability — 2026-12-04
 
 - Add opt-in Python page-preview metadata with a JavaScript fallback. Keep the public API and image validation in Node. Keep crawl and citation fallbacks local after a failed Python request.

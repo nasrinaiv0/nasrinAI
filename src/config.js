@@ -775,7 +775,8 @@ export function loadConfig(env = process.env) {
   // snapshot (scripts/create-browser-snapshot.mjs). Unset: the tool says it is not set up.
   const browserSnapshot = String(env.AGENT_BROWSER_SNAPSHOT_ID || '').trim();
   if (browserSnapshot && !/^[A-Za-z0-9_-]{4,100}$/.test(browserSnapshot)) warnings.push('AGENT_BROWSER_SNAPSHOT_ID: the snapshot id printed by scripts/create-browser-snapshot.mjs. Render and test is off.');
-  const codingBrowser = Object.freeze({ snapshotId: /^[A-Za-z0-9_-]{4,100}$/.test(browserSnapshot) ? browserSnapshot : null });
+  const artifactSnapshot = String(env.ARTIFACT_BROWSER_SNAPSHOT_ID || '').trim();
+  const codingBrowser = Object.freeze({ artifactSnapshotId: /^[A-Za-z0-9_-]{4,100}$/.test(artifactSnapshot) ? artifactSnapshot : null, snapshotId: /^[A-Za-z0-9_-]{4,100}$/.test(browserSnapshot) ? browserSnapshot : null });
 
   // The founder's public portfolio, read for questions about Nasrin Abubakar
   // (for example https://nasrinai.com/api/knowledge). Empty: off.
@@ -985,7 +986,7 @@ export function loadConfig(env = process.env) {
     // must accept the current Terms before using the service.
     legal: Object.freeze({
       terms: String(env.LEGAL_TERMS_VERSION || '2026-10-13').trim().slice(0, 40),
-      privacy: String(env.LEGAL_PRIVACY_VERSION || '2026-12-04').trim().slice(0, 40),
+      privacy: String(env.LEGAL_PRIVACY_VERSION || '2026-12-05').trim().slice(0, 40),
       requireTerms: String(env.LEGAL_REQUIRE_TERMS ?? 'true').toLowerCase() !== 'false'
     }),
     // Pictures (Phase 4.2): Gemini image model, one image per request.
