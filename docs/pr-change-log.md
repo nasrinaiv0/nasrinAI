@@ -1,3 +1,9 @@
+## Python transport for OpenRouter web search — 2026-12-05
+
+- Add an authenticated, opt-in Python transport for non-streaming OpenRouter searches. Keep model selection, citation handling, telemetry and streaming in Node.
+- Keep provider credentials in server configuration and avoid replaying an OpenRouter request after an ambiguous dispatch failure. No new storage or dependencies. Roll back with `PY_OPENROUTER_SEARCH=false`.
+- Add JavaScript and Python regression tests for routing, payloads, response limits, citations and duplicate-request prevention.
+
 ## Python web services and browser stability — 2026-12-04
 
 - Add opt-in Python page-preview metadata with a JavaScript fallback. Keep the public API and image validation in Node. Keep crawl and citation fallbacks local after a failed Python request.

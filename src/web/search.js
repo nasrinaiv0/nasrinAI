@@ -4,7 +4,7 @@ import { ProviderError } from '../ai/provider.js';
 // Web research through OpenRouter's Responses API server-side web-search tool.
 // Citations are taken from provider annotations; arbitrary model-authored URLs are
 // removed before rendering. Google Custom Search is an optional failure-only fallback.
-export function createWebSearch({ apiKey, model, googleSearch = null, fetchImpl = fetch, timeoutMs = 12_000, baseUrl = 'https://openrouter.ai/api/v1', onTelemetry = null, now = () => Date.now() }) {
+export function createWebSearch({ apiKey, model, googleSearch = null, pythonSearch = null, fetchImpl = fetch, timeoutMs = 12_000, baseUrl = 'https://openrouter.ai/api/v1', onTelemetry = null, now = () => Date.now() }) {
   return {
     model,
     async search({ system, messages, maxTokens = 1200, onText = null, model: modelOverride = null }) {
@@ -107,20 +107,30 @@ export function createWebSearch({ apiKey, model, googleSearch = null, fetchImpl 
       }
       let resp;
       try {
-        resp = await fetchImpl(baseUrl + '/responses', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
-          body: JSON.stringify({
-            model: searchModel,
-            tools: [{ type: 'openrouter:web_search', parameters: { engine: 'auto', max_results: 10, max_total_results: deepResearch ? 20 : 10, search_context_size: searchContextSize } }],
-            include: ['web_search_call.action.sources'],
-            instructions: String(system || '') + '\n\nWeb research quality requirements:\n' + researchInstructions,
-            input: (Array.isArray(messages) ? messages : []).map((m) => ({ role: m.role, content: m.content })),
-            max_output_tokens: maxTokens,
-            ...(onText ? { stream: true } : {})
-          }),
-          signal: AbortSignal.timeout(timeoutMs)
-        });
+        const request = {
+          model: searchModel,
+          instructions: String(system || '') + '\n\nWeb research quality requirements:\n' + researchInstructions,
+          input: (Array.isArray(messages) ? messages : []).map((m) => ({ role: m.role, content: m.content })),
+          max_output_tokens: maxTokens
+        };
+        const maxResults = deepResearch ? 20 : 10;
+        const deadline = now() + timeoutMs;
+        if (!onText && pythonSearch) {
+          resp = await pythonSearch({ ...request, context: searchContextSize, max_results: maxResults }, timeoutMs);
+        }
+        if (!resp) {
+          resp = await fetchImpl(baseUrl + '/responses', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
+            body: JSON.stringify({
+              ...request,
+              tools: [{ type: 'openrouter:web_search', parameters: { engine: 'auto', max_results: 10, max_total_results: maxResults, search_context_size: searchContextSize } }],
+              include: ['web_search_call.action.sources'],
+              ...(onText ? { stream: true } : {})
+            }),
+            signal: AbortSignal.timeout(Math.max(0, Math.min(timeoutMs, deadline - now())))
+          });
+        }
       } catch (err) {
         emitTelemetry({
           status: 'error', httpStatus: null, latencyMs: now() - telemetryStartedAt,

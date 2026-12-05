@@ -595,6 +595,7 @@ export function loadConfig(env = process.env) {
     if (secret.length < 32) { warnings.push(`PY_AI_SECRET: at least 32 characters (openssl rand -hex 32). The Python ${what} is off.`); return null; }
     return Object.freeze({ url, secret });
   };
+  const pythonOpenRouterSearch = pythonFunction('PY_OPENROUTER_SEARCH', 'OpenRouter web search', 'openrouter_search');
   const pythonReader = pythonFunction('PY_LINK_READER', 'reader', '');
   const pythonCite = pythonFunction('PY_CITE', 'citation lookup', 'cite');
   const pythonPagePreviews = pythonFunction('PY_PAGE_PREVIEWS', 'page preview reader', '');
@@ -1011,6 +1012,7 @@ export function loadConfig(env = process.env) {
     web: Object.freeze({
       links: String(env.WEB_LINKS ?? 'true').toLowerCase() !== 'false',
       searchModel: webSearchModel(),
+      pythonOpenRouterSearch,
       // Optional: a non-free search model for paid plans (never a :free model). Blank = use searchModel.
       paidSearchModel: (() => { const v = String(env.OPENROUTER_WEB_SEARCH_PAID_MODEL ?? '').trim(); return v && !/:free$/i.test(v) && openrouterApiKey ? v : ''; })(),
       // Optional official Google Custom Search API. Configure both values
