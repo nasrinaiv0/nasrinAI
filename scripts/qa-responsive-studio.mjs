@@ -28,11 +28,36 @@ try {
   const page=await ctx.newPage();
   await page.goto(server.url+'/video-studio.html',{waitUntil:'domcontentloaded'});
   await page.locator('body.editor-mode #editPanel').waitFor({state:'visible',timeout:8000});
-  const m=await page.evaluate(()=>{const e=document.querySelector('#editPanel'),r=e.getBoundingClientRect();return {w:r.width,x:r.x,scroll:document.documentElement.scrollWidth,cols:getComputedStyle(e).gridTemplateColumns,preview:document.querySelector('#previewFrame').getBoundingClientRect().width,inspectorTop:document.querySelector('#editPanel .editor-inspector').getBoundingClientRect().top,previewBottom:document.querySelector('#previewFrame').getBoundingClientRect().bottom,controls:[...document.querySelectorAll('.editor-tool')].filter(b=>b.getBoundingClientRect().width>0).length}});
+  const m = await page.evaluate(() => {
+   const editor = document.querySelector('#editPanel');
+   const inspector = editor.querySelector('.editor-inspector');
+   const editorBounds = editor.getBoundingClientRect();
+   const previewBounds = document.querySelector('#previewFrame').getBoundingClientRect();
+   return {
+    w: editorBounds.width,
+    x: editorBounds.x,
+    scroll: document.documentElement.scrollWidth,
+    cols: getComputedStyle(editor).gridTemplateColumns,
+    preview: previewBounds.width,
+    inspectorTop: inspector.getBoundingClientRect().top,
+    inspectorBorderLeft: getComputedStyle(inspector).borderLeftWidth,
+    previewBottom: previewBounds.bottom,
+    controls: [...document.querySelectorAll('.editor-tool')].filter(button => button.getBoundingClientRect().width > 0).length,
+   };
+  });
   rows.push({width,height,...m});
   if([390,768,1440].includes(width))await page.screenshot({path:output+'/studio-'+width+'.png',animations:'disabled'});
   await ctx.close();
  }
  console.log(JSON.stringify(rows));
- for(const r of rows){assert.equal(r.scroll,r.width);if(r.width>=721&&r.width<=1050){assert.equal(r.cols.split(' ').length,2,'tablet must use two tracks');assert.ok(r.preview>=r.width*.5,'tablet preview must use at least half of viewport');assert.ok(r.inspectorTop>=r.previewBottom-1,'inspector must be below preview');}}
+ for (const row of rows) {
+  const tablet = row.width > 720 && row.width <= 1050;
+  assert.equal(row.scroll, row.width);
+  assert.equal(row.inspectorBorderLeft, tablet ? '0px' : '1px', `${row.width}px inspector border`);
+  if (tablet) {
+   assert.equal(row.cols.split(' ').length, 2, 'tablet must use two tracks');
+   assert.ok(row.preview >= row.width * .5, 'tablet preview must use at least half of viewport');
+   assert.ok(row.inspectorTop >= row.previewBottom - 1, 'inspector must be below preview');
+  }
+ }
 }finally{await browser.close();await server.close();}
