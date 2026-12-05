@@ -27,7 +27,7 @@ body.editor-mode .brand i{color:#666}
 body.editor-mode .top-actions{gap:14px}
 body.editor-mode .save-state{color:#b4b5bd}
 body.editor-mode .studio{max-width:none;padding:0 0 24px}
-body.editor-mode .intro,body.editor-mode .tabs,body.editor-mode #createPanel,body.editor-mode #exportPanel,body.editor-mode footer{display:none!important}
+body.editor-mode .intro,body.editor-mode footer{display:none!important}
 body.editor-mode .capcut-editor{display:grid;grid-template-columns:218px minmax(0,1fr) 258px;grid-template-rows:54px minmax(390px,calc(100dvh - 420px)) auto;gap:0;min-height:calc(100dvh - 54px);border:0;background:#111216}
 body.editor-mode .editor-toolbar{grid-column:1/-1;grid-row:1;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 18px;border-bottom:1px solid #2a2b32;background:#191a1f;min-width:0}
 .editor-mode .editor-mode{font-size:9px;letter-spacing:.13em;color:#a5a6ae;font-weight:850;display:flex;align-items:center;gap:8px;white-space:nowrap}
