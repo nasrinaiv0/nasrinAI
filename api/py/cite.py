@@ -6,9 +6,10 @@ POST {"url": "https://..."} or {"doi": "10.1234/abc"} -> {"citation": {...}} or 
 """
 import os
 import sys
+from http.server import BaseHTTPRequestHandler
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-from nasrinai_ai.endpoint import gate, make_handler  # noqa: E402
+from nasrinai_ai.endpoint import gate, serve  # noqa: E402
 from nasrinai_ai.web.cite import lookup  # noqa: E402
 
 MAX_FIELD = 2000
@@ -25,4 +26,11 @@ def handle(method, headers, body, env=os.environ, lookup_impl=lookup):
     return 200, lookup_impl(url, doi)
 
 
-handler = make_handler(lambda method, headers, body: handle(method, headers, body))  # the name Vercel looks for
+class handler(BaseHTTPRequestHandler):  # noqa: N801  Vercel deploys only this exact top-level class
+    def do_POST(self):  # noqa: N802
+        serve(self, handle)
+
+    do_GET = do_POST
+
+    def log_message(self, *_args):  # no request URLs or bodies in logs
+        pass
