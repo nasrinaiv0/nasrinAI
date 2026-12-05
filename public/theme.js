@@ -1,4 +1,3 @@
-"use strict";
 // This classic script runs before first paint. Keep it synchronous.
 (function () {
     function readPreference(key) {

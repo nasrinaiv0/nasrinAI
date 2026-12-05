@@ -1,4 +1,4 @@
-import { readLink, readBytes } from './read-link.js';
+import { readLink, readLinkLocal, readBytes } from './read-link.js';
 
 const DAY = 86_400_000;
 const MISS = 60 * 60 * 1000;
@@ -15,7 +15,7 @@ function rasterType(bytes) {
   return null;
 }
 
-function metaImage(html, pageUrl) {
+export function previewImageUrls(html, pageUrl) {
   const tags = String(html || '').match(/<meta\b[^>]*>/gi) || [];
   const wanted = [];
   for (const tag of tags) {
@@ -30,7 +30,7 @@ function metaImage(html, pageUrl) {
   return [...new Set(wanted)].slice(0, 3);
 }
 
-export function createPagePreviews({ readLinkImpl = readLink, readBytesImpl = readBytes, now = () => Date.now() } = {}) {
+export function createPagePreviews({ remotePreview, readLinkImpl = remotePreview ? readLinkLocal : readLink, readBytesImpl = readBytes, now = () => Date.now() } = {}) {
   const cache = new Map();
   const pending = new Map();
   async function find(rawUrl) {
@@ -39,13 +39,17 @@ export function createPagePreviews({ readLinkImpl = readLink, readBytesImpl = re
       pageUrl = new URL(String(rawUrl || ''));
       if (!['https:', 'http:'].includes(pageUrl.protocol) || pageUrl.username || pageUrl.password) return null;
     } catch { return null; }
-    const page = await readLinkImpl(pageUrl.href, { withHtml: true, maxChars: 200 });
-    if (!page?.html || !page.url) return null;
-    for (const imageUrl of metaImage(page.html, page.url)) {
+    let metadata = await remotePreview?.(pageUrl.href);
+    if (!metadata) {
+      const page = await readLinkImpl(pageUrl.href, { withHtml: true, maxChars: 200 });
+      if (!page?.html || !page.url) return null;
+      metadata = { pageUrl: page.url, imageUrls: previewImageUrls(page.html, page.url) };
+    }
+    for (const imageUrl of metadata.imageUrls) {
       const got = await readBytesImpl(imageUrl, { maxBytes: MAX_IMAGE_BYTES, accept: 'image/png,image/jpeg,image/gif,image/webp' });
       if (got.error || !got.bytes || got.bytes.length > MAX_IMAGE_BYTES) continue;
       const type = rasterType(got.bytes);
-      if (type) return { type, bytes: got.bytes, pageUrl: page.url };
+      if (type) return { type, bytes: got.bytes, pageUrl: metadata.pageUrl };
     }
     return null;
   }

@@ -1,9 +1,85 @@
+## Frontier Intelligence Phase 2 — 2026-12-05
+
+- Add opt-in shadow policy observer, signed held-out grading, timeout and identity checks, conservative ranking and offline verified Benchmark Lab. Two private local suites measured 80/80 tasks; no provider scores or production changes. Preserve prior PRs and existing policy, council, budget, artifacts and approval flows. Evidence and review gates: docs/frontier-intelligence.md.
+
+## Frontier benchmark integrity foundation — 2026-12-05
+
+- Extend existing benchmark with an unmeasured 14-area catalog and offline CLI. Reject malformed, inconsistent, duplicate and empty evidence without publishing invalid scores or deltas. Record baseline and review gates in docs/frontier-intelligence.md. No routing, UI, dependency, legal or database changes.
+
 ## Browser TypeScript pilot: theme bootstrap - 2026-12-04
 
 - Move the early appearance script to `browser/theme.ts`. Keep the generated classic script at `public/theme.js` so existing HTML and Vercel CDN routes continue to load it. A malformed browser preference now leaves the other saved preferences intact.
 - Pin a dev-only TypeScript compiler and have `npm test` reject a stale generated asset. No runtime package, Node version, database, hosting configuration, authorization, secret, or data-policy change. Revert the PR to roll back.
 - Verified in a Node 22 Vercel Sandbox: strict browser build, two bootstrap regression tests, intentional stale output rejection, reproducible generated output, and zero npm audit findings. The malformed-storage test reproduced the bug against the old script. Full GitHub CI and preview checks are tracked by the draft PR.
 - **Navigation regression follow-up:** The first CI run caught a test that matched the old JavaScript source text. Verify the generated script in a browser-like JavaScript context so missing, false and string values keep the bar hidden, while a saved boolean true opts in. All eight local theme and navigation tests passed; refreshed PR CI covers the full suite.
+
+## Python web services and browser stability — 2026-12-04
+
+- Add opt-in Python page-preview metadata with a JavaScript fallback. Keep the public API and image validation in Node. Keep crawl and citation fallbacks local after a failed Python request.
+- Decode valid DOI escapes without aborting on unreadable bytes. Preserve available Crossref authors when an entry is empty. Move citation formatting and creative shortcuts to TypeScript, and handle incomplete dates and trailing hyphens in author initials.
+- Share path restoration between the Vercel function and Node server so the rewritten sign-in status and health routes reach the application in either entry point. Regression tests cover that route, the Python protocol, and the browser output. No database migrations are required.
+
+## Continuous Intelligence retrieval and quality gate — 2026-12-04
+
+- Apply the official HTTPS host allowlist before limiting public keyword candidates and skip private queries before contacting storage or the embedding provider.
+- Add offline scoring of complete answer bundles and block individual regressions, mismatched coverage, unsafe answers, and missing retrieval evidence. A local chat test verifies official excerpts reach the model with citations.
+- Persist a stage code for partial scheduled runs that previously showed no reason. No database schema change is required.
+
+## Artifacts: preview and run code in the chat — 2026-12-04
+
+- Owner request: NasrinAI can create advanced artifacts and run and preview code inside the chat.
+- Finished ```html/```svg blocks get **Preview** (a live page in the chat, Reload, Full screen, Download); ```js blocks get **Run** (console output); ```python blocks get **Run** through the server's existing isolated Vercel Sandbox (`POST /v1/code/run`, signed-in only, same hourly limit as the `run_code` tool). `public/artifact.js` (typed with `// @ts-check` + JSDoc), buttons in `public/format.js`, handler in `public/app.js`, styles in `public/app.css`.
+- Isolation: `public/artifact/frame.html` runs in `<iframe sandbox="allow-scripts">` (opaque origin: no cookies, storage, API or navigation) with its own `ARTIFACT_CSP` (`src/http/headers.js`, `vercel.json`): no network, forms, frames or external resources; only NasrinAI may frame it. JavaScript runs in a Worker and is stopped after 10 seconds. The app page keeps its strict policy; `frame-src` gained `'self'` to embed the frame, and the page policy no longer applies to `/artifact/`.
+- `src/ai/prompt.js`: asks for one complete, self-contained HTML document for pages/apps/demos (external resources are blocked) and never to claim code ran unless a tool ran it.
+- Privacy Notice updated (Run button; Preview/JS run stay in the browser) and version bumped to 2026-12-04 (`LEGAL_PRIVACY_VERSION`). Terms unchanged.
+- Tests: `test/artifacts.test.js` (7: buttons only on finished blocks, frame isolation rules, CSP contents, vercel.json/server header parity, `/v1/code/run` auth/validation/runner, prompt). Checked in Chromium: interactive HTML preview works, `document.cookie` → SecurityError, `fetch` blocked, JS console output, `while(true)` stopped after 10 s with the chat responsive, guest Python run → "Sign in to run code.", phone layout and full screen without overflow.
+- Docs: `docs/artifacts.md`, `CLAUDE.md`. Rollback: revert.
+
+## Warm welcome greeting and touch/Retry polish — 2026-12-04
+
+- Owner request: instead of "Hi, I'm Nasrin.", NasrinAI greets the person warmly and briefly. The welcome now says "Good morning." / "Good afternoon." / "Good evening." / "Hello, night owl." with "How can I help today?" (or "tonight?"), from the device's own clock (`greetingFor` / `renderGreeting` in `public/app.js`). It refreshes on every new chat and when the tab comes back. No name, location or other personal data is read or sent (the server only gives the browser the email address; a name greeting would need an owner decision). Without JavaScript the page says "Hello there."
+- `public/app.css`: Retry under a failed reply is a compact pill sized to its label (it was stretched across the whole column). On touch screens the reply actions (play, copy, share, save, details, regenerate) are 40×40px targets instead of 32×36px (36px on phones under 360px wide, so they stay on one row); mouse layouts keep the compact row.
+- Tests: `test/welcome-greeting.test.js` (greeting by hour for all 24 hours, short copy, no personal data in the greeting code, refresh on new chat/tab return; Retry and touch-target rules). Checked with Playwright at 1280×640 (light/dark), iPhone 13 and 320×640: no horizontal overflow, actions on one row, Retry 64×44px on phones. No server, data or legal change.
+
+## Fix: Python functions missing from Vercel builds — 2026-12-04
+
+- Found on production after #737 deployed: `/api/py/read_link` and `/api/py/cite` answered 404, and the build log had no Python step. #737 had replaced each file's top-level `class handler(BaseHTTPRequestHandler)` with `handler = make_handler(...)`, and Vercel only deploys a Python file that defines that class (or `app` / `def handler`) at the top level. The site kept working: Node fell back to the JavaScript reader and citations.
+- `api/py/read_link.py`, `api/py/cite.py`: the literal `class handler(BaseHTTPRequestHandler)` is back, delegating to `serve()` in `nasrinai_ai/endpoint.py` (which replaces `make_handler`). Behaviour is unchanged: secret gate, 8 KB limit, no logging, plain 500 without a trace.
+- Tests: `test/test_py_cite.py` now checks that every file in `api/py/` defines exactly one top-level `class handler(BaseHTTPRequestHandler)`, so this cannot regress; the no-trace 500 test uses a real handler class. Both handlers were also checked over HTTP locally (fail closed with 503 when no secret is set).
+- Verify after deploy: the build log shows "Compiling Python bytecode", and `/api/py/read_link` and `/api/py/cite` answer 401 without the secret. Rollback: revert (the JavaScript fallback keeps working either way).
+
+## Fix: whole API answering 404 on Vercel (framework preset) — 2026-12-04
+
+- Owner report: models, professions, chats, sign-in and other core functions do not work on nasrinai.com. Production evidence: `/v1/models` (and every `/v1/*` route) answers 404 on all deployments built since Vercel was reconnected to GitHub; the build log says "Using server.js as the root entrypoint". The project's Framework Preset is "Node", so Vercel runs `server.js` for every request and does not build `api/index.js`; the `/v1/*` rewrites to `/api/index?__path=…` then reach an app that does not know that path. The page itself (static `public/`) still loaded, which is why the site looked up but nothing worked. The same build also crashes on Preview, because `server.js` exits when its configuration is incomplete.
+- `vercel.json`: `"framework": null` selects the "Other" preset, as the app is built for (`docs/` and `api/index.js`: `public/` on the CDN, `api/index.js` and the other `api/` functions, Python functions under `api/py/`). It overrides the dashboard setting, so the preset cannot drift again.
+- Tests: `test/vercel.test.js` checks that `vercel.json` pins `framework: null` and keeps the `/v1/*` rewrite to `/api/index`.
+- Verify after deploy: the build log no longer says "Using server.js as the root entrypoint"; `/v1/models` answers 200 JSON on production; sign-in, chat and Professionals work. Rollback: revert (that restores the broken "Node" preset behaviour).
+
+## Fix: free-model 429s blocked the GPT-6 Luna fallback ("cannot answer right now") — 2026-12-04
+
+- Owner report (phone screenshot): "hi" → "NasrinAI cannot answer right now." Production logs for that turn: four Nemotron `:free` models were not in OpenRouter's live catalog (rejected locally, no request sent), then `google/gemma-4-26b-a4b-it:free` and `google/gemma-4-31b-it:free` answered 429. Two 429s marked the whole OpenRouter gateway unavailable for the turn, so the designed GPT-6 Luna fallback for free Quick (`quick-free-fallback`, "the backup for any task once every eligible free model has failed") was skipped and the turn failed.
+- `src/ai/policy.js`: a 429 where every attempted model is an OpenRouter `:free` variant is the free tier's own limit, not a gateway outage, so it no longer marks the gateway unavailable; the free pool is still exhausted and Luna is then tried. 429s on paid models, 401/403, 402 and 5xx keep the shared-outage rule unchanged.
+- Tests: `test/gateway-reliability.test.js` — free-model 429s reach the Luna fallback (failed before the fix); paid-model 429s still stop after two distinct models. All 11 existing gateway tests unchanged and passing.
+- Cost: Luna is a paid model; it runs only when every free model has failed, which is the behaviour already documented in `src/ai/policy.js` and the model registry. Rollback: revert.
+- Not changed here: the four Nemotron `:free` IDs in `src/config.js` are no longer in OpenRouter's live catalog (they fail locally at no cost); replacing them needs a live catalog check (the manual "Verify OpenRouter models" workflow).
+
+## UI fixes: welcome screen, desktop header, consent dialog — 2026-12-04
+
+- Owner report (photo of nasrinai.com on a laptop): the message box covered "Hi, I'm Nasrin." Reproduced locally at 1280×640: the desktop composer was lifted a fixed 150px while the chat only reserved room for the composer itself.
+- `public/app.css`: the composer's lift is now one variable (`--dock-lift`, at most 150px on the welcome screen and 50px in a chat, less on short windows) and the chat reserves it too, so the greeting and the last reply are never under the composer; short desktop windows get a smaller hero. The desktop top bar keeps a minimum height, so the centred "Nasrin" title is no longer cut off at the window edge or drawn over the first message. Unlit model-meter bars have more contrast so the meter no longer looks like a broken icon. Rail links are never underlined (Studio was).
+- `public/index.html`: the desktop rail shows the Nasrin ball mark instead of a letter "N" (owner logo decision). The consent checkbox text is one wrapped line instead of three columns.
+- `public/app.js`: the Guest dialog's second line no longer repeats its title ("You're using NasrinAI as a Guest."). Legal and notice wording unchanged.
+- Guest dialog on short screens: wider sheet and higher start, so the checkbox and Continue fit at 1280×640 without scrolling.
+- Tests: `test/adaptive-desktop.test.js` now checks the lift contract (same 150px/50px maximums, chat reserves the lift, no fixed offsets left). Checked with Playwright at 1366×768, 1280×640, 390×844 and 320×640, light and dark; no horizontal overflow. No data, legal or server change.
+
+## Python AI services, phase 2a: citations — 2026-12-04
+
+- Owner request (continue the Python migration, `docs/python-ai.md`): the citation lookup (`src/web/cite.js`) now also runs as a Python function.
+- `nasrinai_ai/web/cite.py`: Python port that reads pages with the phase 1 SSRF-safe reader, parses publication tags and JSON-LD, and asks Crossref for DOI records; helpers reproduce the JavaScript value rules. `api/py/cite.py`: the internal function at `/api/py/cite`.
+- `nasrinai_ai/endpoint.py`: the shared fail-closed gate (Bearer `PY_AI_SECRET`, 8 KB body, JSON object) and HTTP handler, now used by both Python functions; an unexpected error answers a plain 500 without a trace. `api/py/read_link.py` uses it with unchanged behaviour (phase 1 tests unchanged and passing).
+- `src/web/py-ai.js` (`createPythonCite`), `src/web/cite.js` (`remote`), `src/config.js` (`PY_CITE`, address derived from `PY_AI_URL`), `src/main.js`: opt-in, after the Node rate limit; only a well-formed citation from Python is used, otherwise the JavaScript lookup answers. Injected test networks never go to Python.
+- Tests: `scripts/py-parity/cite.mjs` generates `test/fixtures/cite-parity.json` from the JavaScript parser (11 DOIs, 14 names, 16 pages, 5 Crossref records); `test/test_py_cite.py` (19 Python tests: parity, JavaScript value rules, lookup flow, Crossref client, endpoint gate, no-trace 500) and `test/py-ai-cite.test.js` (5 Node tests: parity, client, Python-first, fallback, config).
+- No new data collected or shared (same page/Crossref requests as before), no migration, no new packages; legal docs unchanged. Rollback: `PY_CITE=false`, or revert the PR.
 
 ## Patch the transitive cross-spawn dependency — 2026-12-04
 

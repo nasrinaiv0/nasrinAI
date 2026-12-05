@@ -1,18 +1,14 @@
 {
   "compilerOptions": {
-    "target": "ES2019",
+    "target": "ES2022",
     "module": "none",
-    "lib": [
-      "DOM",
-      "ES2019"
-    ],
-    "strict": true,
-    "noEmitOnError": true,
+    "lib": ["ES2022", "DOM"],
     "types": [],
+    "strict": true,
+    "alwaysStrict": false,
+    "noEmitOnError": true,
     "rootDir": "browser",
     "outDir": "public"
   },
-  "include": [
-    "browser/theme.ts"
-  ]
+  "include": ["browser/**/*.ts"]
 }
