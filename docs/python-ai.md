@@ -10,7 +10,7 @@ version as the fallback until the Python version is verified live.
 | 3 | RAG: knowledge retrieval, embeddings, semantic cache (`src/knowledge`, `src/ai/embeddings.js`, `src/semanticCache.js`) | Planned |
 | 4 | Agents and tools: tool engine, MCP client, research agent (`src/tools`, `src/mcp`, `src/research*.js`) | Planned |
 | 5 | Model routing and orchestration: classify, policy, router, professional AI, planning council (`src/ai/*`) | Planned; needs the shared spend ledger from Python |
-| 6 | Browser app to TypeScript (`public/*.js`) | Creative intent, shortcuts, and citation formatting migrated. Other scripts pending. |
+| 6 | Browser app to TypeScript (`public/*.js`) | Theme bootstrap, creative intent, shortcuts, and citation formatting migrated. Other scripts pending. |
 
 ## Phase 1: link reader
 
@@ -91,4 +91,6 @@ A streamed chat request uses Node even when the flag is enabled. Set
 
 ## Browser TypeScript
 
-Edit `browser/creative-intent.ts` or `browser/cite.ts` and run `npm run build:browser`. Commit each generated asset in `public/` with its TypeScript source. CI rebuilds the assets and checks for drift. The HTML uses the original script URLs.
+Run `npm run build:browser` after editing `browser/theme.ts`, `browser/creative-intent.ts`, or `browser/cite.ts`. Commit each generated asset in `public/` with its TypeScript source. `npm test` recompiles the assets in a temporary directory and checks for drift. The HTML uses the original script URLs.
+
+The theme loader runs synchronously from `/theme.js` before first paint. It uses the existing local-storage keys for appearance, palette, the mobile tab bar, and reduced motion. If a saved value is unreadable, the loader still applies the other preferences.

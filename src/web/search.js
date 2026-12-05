@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ProviderError } from '../ai/provider.js';
+import { OPENROUTER_NO_TRAINING } from '../ai/openrouter.js';
 
 // Web research through OpenRouter's Responses API server-side web-search tool.
 // Citations are taken from provider annotations; arbitrary model-authored URLs are
@@ -126,11 +127,12 @@ export function createWebSearch({ apiKey, model, googleSearch = null, pythonSear
             headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
             body: JSON.stringify({
               ...request,
+              provider: OPENROUTER_NO_TRAINING,
               tools: [{ type: 'openrouter:web_search', parameters: { engine: 'auto', max_results: 10, max_total_results: maxResults, search_context_size: searchContextSize } }],
               include: ['web_search_call.action.sources'],
               ...(onText ? { stream: true } : {})
             }),
-            signal: AbortSignal.timeout(remainingMs)
+            signal: AbortSignal.timeout(remainingMs), redirect: 'error'
           });
         }
       } catch (err) {

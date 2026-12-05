@@ -12,7 +12,9 @@ def request_search(
 ) -> dict[str, object]:
     connection = connect('openrouter.ai', timeout=10)
     try:
-        connection.request('POST', '/api/v1/responses', json.dumps(payload, allow_nan=False), {
+        # Match the Node adapter's fixed policy. Never accept a caller override.
+        request = {**payload, 'provider': {'data_collection': 'deny'}}
+        connection.request('POST', '/api/v1/responses', json.dumps(request, allow_nan=False), {
             'Authorization': f'Bearer {api_key}',
             'Content-Type': 'application/json',
         })

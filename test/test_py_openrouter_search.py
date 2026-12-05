@@ -31,7 +31,8 @@ class Endpoint(unittest.TestCase):
         }).encode(), ENV, search), (200, {'status': 200, 'body': '{}'}))
         args, _ = search.call_args
         self.assertEqual(args[1], 'test-key')
-        self.assertEqual(args[0], {**PARITY, 'instructions': 'Find a source'})
+        expected = {key: value for key, value in PARITY.items() if key != 'provider'}
+        self.assertEqual(args[0], {**expected, 'instructions': 'Find a source'})
 
 
 class Provider(unittest.TestCase):
@@ -41,9 +42,10 @@ class Provider(unittest.TestCase):
         response = connection.getresponse.return_value
         response.status = 429
         response.getheader.return_value = 'provider-id'
-        result = request_search({'model': 'model'}, 'test-key', connect)
+        result = request_search({'model': 'model', 'provider': {'data_collection': 'allow'}}, 'test-key', connect)
         connect.assert_called_once_with('openrouter.ai', timeout=10)
-        connection.request.assert_called_once_with('POST', '/api/v1/responses', '{"model": "model"}',
+        serialized = json.dumps({'model': 'model', 'provider': PARITY['provider']})
+        connection.request.assert_called_once_with('POST', '/api/v1/responses', serialized,
                                                    {'Authorization': 'Bearer test-key', 'Content-Type': 'application/json'})
         self.assertEqual(result, {'status': 429, 'request_id': 'provider-id'})
         response.read.assert_not_called()

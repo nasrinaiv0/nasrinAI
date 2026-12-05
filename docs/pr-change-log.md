@@ -1,3 +1,7 @@
+## Preserve no-training routing in Python search — 2026-12-05
+
+- Carry the merged OpenRouter no-training policy into both search transports. The Python transport supplies the fixed provider policy itself. Remove a tracked local dependency symlink. Live flag-enabled Preview verification remains pending.
+
 ## Audit and harden the Python OpenRouter search draft — 2026-12-05
 
 - Bring the OpenRouter draft up to main. Use one deadline for the optional Python transport and the direct retry after a pre-dispatch refusal. Route invalid JSON success responses through the existing failure handling and keep the provider request ID in error telemetry. Check the Node and Python provider requests against the same fixture.
@@ -8,6 +12,25 @@
 - Add an authenticated, opt-in Python transport for non-streaming OpenRouter searches. Keep model selection, citation handling, telemetry and streaming in Node.
 - Keep provider credentials in server configuration and avoid replaying an OpenRouter request after an ambiguous dispatch failure. No new storage or dependencies. Roll back with `PY_OPENROUTER_SEARCH=false`.
 - Add JavaScript and Python regression tests for routing, payloads, response limits, citations and duplicate-request prevention.
+
+## Add first-party coding workflows and full-stack verification — 2026-12-05
+
+- Added six NasrinAI coding workflows for websites, implementation, debugging, review, tests and migrations. The composer exposes slash commands, and Code selects a matching workflow for recognizable requests and continuations. The website workflow connects persistence, API routes and responsive UI in testable steps.
+- Reuse the existing authorized workspace, sandbox, model policy and budgets. A coding workflow that edits files and stops early gets one verification reminder. Sandbox command and browser checks resolve the workspace ref, and browser previews include the actual edited files.
+- Optional signed, comparable provider evidence can reorder the first choice among eligible paid coding routes. Live OpenRouter capabilities still determine tool compatibility. No live provider scores are bundled. The environment setting is optional, and no database changes are required.
+- The Node suite passed 1,397 tests with one skipped integration test. The browser build, secret scan and diff check passed. Regression tests cover premature model completion, stale refs, preview overlays and benchmark evidence integrity.
+
+## Discover the OpenRouter free chat pool for Quick Free — 2026-12-05
+
+- Quick Free and guest chat can route to newly listed OpenRouter `:free` models that support the request. The live catalog verifies additional IDs and leaves out models that cannot accept text chat, attachments, or tools as required. The built-in candidates remain available when discovery fails.
+- All OpenRouter attempts continue to require no-training routing. Existing request limits, paid-tier rules, and GPT-6 Luna and direct-provider fallback behavior remain in effect.
+- The routing regression exercises two newly listed free models and verifies that both requests deny training when the first returns a data-policy error. The full Node suite passed 1,393 tests and skipped one. No migrations or environment changes are required.
+
+## Require no-training routing on OpenRouter — 2026-12-05
+
+- NasrinAI sends `provider.data_collection: "deny"` on all OpenRouter inference requests, including free chat, web research, media generation, speech, transcription, decisions, embeddings and reranking. Existing provider preferences are respected within OpenRouter's data policy. An OpenRouter route without an eligible endpoint returns an availability error.
+- Retired the `OPENROUTER_DATA_COLLECTION` setting. Existing deployments automatically use the stricter policy after release. Updated the privacy notice to version `2026-12-05`. Provider data retention for other purposes remains subject to provider terms.
+- Verified against the public OpenRouter API schema. The Node suite passed 1,393 tests and skipped one. The browser build and secret scan passed. Tests used mock inference responses. No database or deployment configuration changes are required.
 
 ## Agentic Intelligence 2.0: stop queued tool execution — 2026-12-05
 
@@ -44,6 +67,13 @@
 ## Frontier benchmark integrity foundation — 2026-12-05
 
 - Extend existing benchmark with an unmeasured 14-area catalog and offline CLI. Reject malformed, inconsistent, duplicate and empty evidence without publishing invalid scores or deltas. Record baseline and review gates in docs/frontier-intelligence.md. No routing, UI, dependency, legal or database changes.
+
+## Browser TypeScript pilot: theme bootstrap - 2026-12-04
+
+- Move the early appearance script to `browser/theme.ts`. Keep the generated classic script at `public/theme.js` so existing HTML and Vercel CDN routes continue to load it. A malformed browser preference now leaves the other saved preferences intact.
+- Pin a dev-only TypeScript compiler and have `npm test` reject a stale generated asset. No runtime package, Node version, database, hosting configuration, authorization, secret, or data-policy change. Revert the PR to roll back.
+- Verified in a Node 22 Vercel Sandbox: strict browser build, two bootstrap regression tests, intentional stale output rejection, reproducible generated output, and zero npm audit findings. The malformed-storage test reproduced the bug against the old script. Full GitHub CI and preview checks are tracked by the draft PR.
+- **Navigation regression follow-up:** The first CI run caught a test that matched the old JavaScript source text. Verify the generated script in a browser-like JavaScript context so missing, false and string values keep the bar hidden, while a saved boolean true opts in. All eight local theme and navigation tests passed; refreshed PR CI covers the full suite.
 
 ## Python web services and browser stability — 2026-12-04
 
