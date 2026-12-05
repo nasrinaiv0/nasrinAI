@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
 
 const read = (f) => readFile(new URL('../public/' + f, import.meta.url), 'utf8');
 
@@ -37,7 +38,19 @@ test('the bottom tab bar is an option, off by default', async () => {
   // Every rule that shows the bar or moves the page needs the opt-in.
   for (const line of block.split('\n').filter((l) => /^\s{2}\S.*\{/.test(l))) assert.match(line, /:root\[data-tabbar="on"\]/, line.trim());
   const early = await read('theme.js');
-  assert.match(early, /localStorage\.getItem\('nasrin\.tabbar'\)\) === true\) document\.documentElement\.setAttribute\('data-tabbar', 'on'\)/);
+  for (const [raw, expected] of [
+    [null, {}],
+    ['false', {}],
+    ['"true"', {}],
+    ['true', { 'data-tabbar': 'on' }],
+  ]) {
+    const attributes = {};
+    runInNewContext(early, {
+      localStorage: { getItem(key) { return key === 'nasrin.tabbar' ? raw : null; } },
+      document: { documentElement: { setAttribute(name, value) { attributes[name] = value; } } },
+    });
+    assert.deepEqual(attributes, expected, 'stored tab-bar value: ' + raw);
+  }
   const js = await read('app.js');
   assert.match(js, /tabbarBox\.checked = saved\.get\(KEYS\.tabbar\) === true;/);
 });

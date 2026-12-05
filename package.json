@@ -5,19 +5,24 @@
   "scripts": {
     "start": "node server.js",
     "build:browser": "tsc --project tsconfig.browser.json",
-    "test": "node --test",
+    "build:typescript": "node --experimental-strip-types typescript/build-runtime.mts && npm run build:browser",
+    "check:browser-build": "node scripts/check-browser-build.js",
+    "check:typescript": "tsc --project tsconfig.runtime-tools.json && node --experimental-strip-types typescript/build-runtime.mts --check && npm run check:browser-build",
+    "pretest": "npm run check:typescript",
+    "test": "node --test \"test/**/*.js\" \"src/**/*.test.js\"",
     "check:secrets": "node scripts/check-secrets.js",
     "verify:openrouter": "node scripts/verify-openrouter-models.js",
     "benchmark:knowledge": "node scripts/run-knowledge-benchmark.js"
   },
   "dependencies": {
-    "@vercel/sandbox": "3.8.0",
     "@agent-browser/sandbox": "0.39.1",
+    "@vercel/sandbox": "3.8.0",
+    "ffmpeg-static": "5.2.0",
     "officeparser": "8.1.1",
-    "pdfjs-dist": "6.4.299",
-    "ffmpeg-static": "5.2.0"
+    "pdfjs-dist": "6.4.299"
   },
   "devDependencies": {
+    "@types/node": "22.20.7",
     "typescript": "5.9.3"
   },
   "engines": {
