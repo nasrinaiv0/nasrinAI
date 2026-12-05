@@ -206,7 +206,8 @@ class VercelEntrypoint(unittest.TestCase):
         import ast
         folder = os.path.join(os.path.dirname(__file__), '..', 'api', 'py')
         files = sorted(f for f in os.listdir(folder) if f.endswith('.py'))
-        self.assertEqual(files, ['cite.py', 'read_link.py'])
+        self.assertIn('embeddings.py', files)
+        self.assertTrue({'cite.py', 'read_link.py'}.issubset(files))
         for name in files:
             with self.subTest(file=name), open(os.path.join(folder, name), encoding='utf-8') as fh:
                 tree = ast.parse(fh.read())

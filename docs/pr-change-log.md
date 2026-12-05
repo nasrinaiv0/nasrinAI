@@ -1,3 +1,9 @@
+## Python embeddings for retrieval — 2026-12-05
+
+- Add an opt-in Python embedding service. Preserve redaction, quota errors, vector dimensions and order, and tenant/database boundaries.
+- Keep large batches and custom models in Node. Permit retries only after explicit pre-dispatch refusals. Roll back with `PY_EMBEDDINGS=false`.
+- Focused Node and Python tests passed. Live provider validation requires a configured Preview.
+
 ## Python web services and browser stability — 2026-12-04
 
 - Add opt-in Python page-preview metadata with a JavaScript fallback. Keep the public API and image validation in Node. Keep crawl and citation fallbacks local after a failed Python request.
