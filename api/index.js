@@ -5,6 +5,9 @@ import { loadConfig, ConfigError } from '../src/config.js';
 import { createLogger } from '../src/log.js';
 import { buildApp } from '../src/main.js';
 import { createStartupDiagnostic } from '../src/startup-diagnostics.js';
+import { restorePath } from '../src/http/vercel-path.js';
+
+export { restorePath };
 
 const logger = createLogger();
 let app = null;
@@ -28,19 +31,6 @@ try {
   // details to clients; the sanitized error is available in Vercel logs.
   startupDiagnostic = createStartupDiagnostic('loadConfig', err);
   logger.error('configuration initialization failed', { ...startupDiagnostic.log, config_error: err instanceof ConfigError });
-}
-
-// Vercel's rewrite also passes the original path as ?__path=. If the request
-// arrives addressed to /api/index, put the original path back so the app's
-// router sees /v1/... . Only known API, owner-console, and health paths are accepted.
-export function restorePath(url) {
-  const u = new URL(url || '/', 'http://local');
-  const original = u.searchParams.get('__path');
-  if (!original) return url;
-  if (!/^\/(v1(\/[A-Za-z0-9_\-/]*)?|owner(\/[A-Za-z0-9_\-/]*)?|healthz)$/.test(original)) return url;
-  u.searchParams.delete('__path');
-  const rest = u.searchParams.toString();
-  return original + (rest ? '?' + rest : '');
 }
 
 export default function handler(req, res) {

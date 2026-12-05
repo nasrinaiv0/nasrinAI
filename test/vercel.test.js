@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { createInterface } from 'node:readline';
 import { PAGE_CSP } from '../src/http/headers.js';
 
 // On Vercel, files in public/ are served by the CDN, not by our server, so
@@ -11,6 +15,15 @@ const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.u
 const rule = config.headers[0];
 const header = (name) => rule.headers.find((h) => h.key.toLowerCase() === name.toLowerCase())?.value;
 const matches = (path) => new RegExp('^' + rule.source + '$').test(path);
+
+test('uses the "Other" preset: public/ on the CDN and api/ functions, never server.js as the whole app', () => {
+  // With the "Node" preset Vercel ran server.js for every request, so the /v1/* rewrites to
+  // /api/index reached an app that does not know that path and the whole API answered 404
+  // (production, 2026-12-04). null pins "Other" whatever the dashboard setting says.
+  assert.ok(Object.hasOwn(config, 'framework'));
+  assert.equal(config.framework, null);
+  assert.ok(config.rewrites.some((r) => r.source === '/v1/:path*' && r.destination === '/api/index?__path=/v1/:path*'));
+});
 
 test('runs in Singapore', () => {
   assert.deepEqual(config.regions, ['sin1']);
@@ -88,9 +101,50 @@ test('the function restores only API and protected owner paths', async () => {
   assert.equal(restorePath('/api/index?__path=/owner/'), '/owner/');
   assert.equal(restorePath('/api/index?__path=/owner/api/overview'), '/owner/api/overview');
   assert.equal(restorePath('/api/index?__path=/v1/conversations/abc/messages&x=1'), '/v1/conversations/abc/messages?x=1');
+  for (const url of ['/index.html?__path=/healthz', '/v1/status?__path=/v1/models', '/api/index?__path=/v1/status&__path=/healthz']) {
+    assert.equal(restorePath(url), url);
+  }
   for (const bad of ['//evil.com', '/v1/../etc', '/admin', '/owner/../private', 'http://x/v1']) {
     assert.equal(restorePath('/api/index?__path=' + encodeURIComponent(bad)), '/api/index?__path=' + encodeURIComponent(bad));
   }
+});
+
+test('the Vercel Node entry point serves the rewritten sign-in status and health requests', { timeout: 15_000 }, async (t) => {
+  const reservation = createServer().listen(0, '127.0.0.1');
+  await once(reservation, 'listening');
+  const { port } = reservation.address();
+  await new Promise((resolve) => reservation.close(resolve));
+
+  const server = spawn(process.execPath, ['server.js'], {
+    cwd: new URL('..', import.meta.url),
+    env: { NODE_ENV: 'development', AI_PROVIDER: 'fake', PORT: String(port), VERCEL: '1' },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  const exited = once(server, 'exit');
+  t.after(async () => {
+    server.kill();
+    await exited;
+  });
+  const output = createInterface({ input: server.stdout });
+  let startupErrors = '';
+  server.stderr.on('data', (chunk) => { startupErrors += chunk; });
+  await Promise.race([
+    (async () => {
+      for await (const line of output) {
+        if (line.includes('NasrinAI listening')) return;
+      }
+      assert.fail('NasrinAI did not start: ' + startupErrors);
+    })(),
+    exited.then(([code]) => assert.fail('NasrinAI exited during startup: ' + code + ' ' + startupErrors))
+  ]);
+
+  const base = 'http://127.0.0.1:' + port;
+  const signIn = await fetch(base + '/api/index?__path=/v1/status');
+  assert.equal(signIn.status, 200);
+  assert.deepEqual((await signIn.json()).sign_in, { email: false, google: false });
+  const health = await fetch(base + '/api/index?__path=/healthz');
+  assert.equal(health.status, 200);
+  assert.equal(await health.text(), 'ok');
 });
 
 test('on Vercel the script, styles and manifest are revalidated on every load', () => {

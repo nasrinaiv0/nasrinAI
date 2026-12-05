@@ -3,7 +3,10 @@
 // failure, timeout or unexpected answer returns null so the caller falls back to
 // the JavaScript reader, which applies the same SSRF rules.
 
+import { checkUrl } from './read-link.js';
+
 const isResult = (v) => v && typeof v === 'object' && typeof v.url === 'string' && (typeof v.error === 'string' || typeof v.text === 'string');
+const isPageUrl = (url) => typeof url === 'string' && url.length <= 4096 && Boolean(checkUrl(url));
 
 // One authorised POST to a Python function; null on any failure (never throws, never logs bodies).
 function pythonCaller({ url, secret, fetchImpl, timeoutMs, logger, name }) {
@@ -34,6 +37,12 @@ export function createPythonReader({ url, secret, fetchImpl = fetch, timeoutMs =
     async crawlSite(raw, { maxPages, maxCharsPerPage } = {}) {
       const out = await call({ op: 'crawl', url: String(raw ?? ''), maxPages, maxCharsPerPage });
       return Array.isArray(out?.pages) && out.pages.length && out.pages.every(isResult) ? out.pages : null;
+    },
+    async pagePreview(url) {
+      const preview = (await call({ op: 'preview', url }))?.preview;
+      if (!isPageUrl(preview?.pageUrl) || !Array.isArray(preview.imageUrls)
+          || preview.imageUrls.length > 3 || !preview.imageUrls.every(isPageUrl)) return null;
+      return preview;
     }
   };
 }
