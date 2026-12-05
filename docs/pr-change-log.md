@@ -5,6 +5,13 @@
 - Tests: `test/test_py_cite.py` now checks that every file in `api/py/` defines exactly one top-level `class handler(BaseHTTPRequestHandler)`, so this cannot regress; the no-trace 500 test uses a real handler class. Both handlers were also checked over HTTP locally (fail closed with 503 when no secret is set).
 - Verify after deploy: the build log shows "Compiling Python bytecode", and `/api/py/read_link` and `/api/py/cite` answer 401 without the secret. Rollback: revert (the JavaScript fallback keeps working either way).
 
+## Fix: whole API answering 404 on Vercel (framework preset) — 2026-12-04
+
+- Owner report: models, professions, chats, sign-in and other core functions do not work on nasrinai.com. Production evidence: `/v1/models` (and every `/v1/*` route) answers 404 on all deployments built since Vercel was reconnected to GitHub; the build log says "Using server.js as the root entrypoint". The project's Framework Preset is "Node", so Vercel runs `server.js` for every request and does not build `api/index.js`; the `/v1/*` rewrites to `/api/index?__path=…` then reach an app that does not know that path. The page itself (static `public/`) still loaded, which is why the site looked up but nothing worked. The same build also crashes on Preview, because `server.js` exits when its configuration is incomplete.
+- `vercel.json`: `"framework": null` selects the "Other" preset, as the app is built for (`docs/` and `api/index.js`: `public/` on the CDN, `api/index.js` and the other `api/` functions, Python functions under `api/py/`). It overrides the dashboard setting, so the preset cannot drift again.
+- Tests: `test/vercel.test.js` checks that `vercel.json` pins `framework: null` and keeps the `/v1/*` rewrite to `/api/index`.
+- Verify after deploy: the build log no longer says "Using server.js as the root entrypoint"; `/v1/models` answers 200 JSON on production; sign-in, chat and Professionals work. Rollback: revert (that restores the broken "Node" preset behaviour).
+
 ## Fix: free-model 429s blocked the GPT-6 Luna fallback ("cannot answer right now") — 2026-12-04
 
 - Owner report (phone screenshot): "hi" → "NasrinAI cannot answer right now." Production logs for that turn: four Nemotron `:free` models were not in OpenRouter's live catalog (rejected locally, no request sent), then `google/gemma-4-26b-a4b-it:free` and `google/gemma-4-31b-it:free` answered 429. Two 429s marked the whole OpenRouter gateway unavailable for the turn, so the designed GPT-6 Luna fallback for free Quick (`quick-free-fallback`, "the backup for any task once every eligible free model has failed") was skipped and the turn failed.
