@@ -1,3 +1,7 @@
+## Sync Frontier frontend coding with the merged theme loader — 2026-12-05
+
+- Integrate the tested browser theme bootstrap from #736. The Frontier runner and reference benchmark changes are unchanged. The generated browser asset check includes the theme loader.
+
 ## Frontier frontend coding and browser acceptance — 2026-12-05
 
 - Guide Code toward clear visual hierarchy, reusable CSS, useful states, keyboard and touch accessibility, responsive layouts, and reduced-motion alternatives. Include frontend acceptance in the existing coding pipeline's test-design stage.
@@ -39,6 +43,13 @@
 ## Frontier benchmark integrity foundation — 2026-12-05
 
 - Extend existing benchmark with an unmeasured 14-area catalog and offline CLI. Reject malformed, inconsistent, duplicate and empty evidence without publishing invalid scores or deltas. Record baseline and review gates in docs/frontier-intelligence.md. No routing, UI, dependency, legal or database changes.
+
+## Browser TypeScript pilot: theme bootstrap - 2026-12-04
+
+- Move the early appearance script to `browser/theme.ts`. Keep the generated classic script at `public/theme.js` so existing HTML and Vercel CDN routes continue to load it. A malformed browser preference now leaves the other saved preferences intact.
+- Pin a dev-only TypeScript compiler and have `npm test` reject a stale generated asset. No runtime package, Node version, database, hosting configuration, authorization, secret, or data-policy change. Revert the PR to roll back.
+- Verified in a Node 22 Vercel Sandbox: strict browser build, two bootstrap regression tests, intentional stale output rejection, reproducible generated output, and zero npm audit findings. The malformed-storage test reproduced the bug against the old script. Full GitHub CI and preview checks are tracked by the draft PR.
+- **Navigation regression follow-up:** The first CI run caught a test that matched the old JavaScript source text. Verify the generated script in a browser-like JavaScript context so missing, false and string values keep the bar hidden, while a saved boolean true opts in. All eight local theme and navigation tests passed; refreshed PR CI covers the full suite.
 
 ## Python web services and browser stability — 2026-12-04
 

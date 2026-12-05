@@ -5,6 +5,8 @@
   "scripts": {
     "start": "node server.js",
     "build:browser": "tsc --project tsconfig.browser.json",
+    "check:browser-build": "node scripts/check-browser-build.js",
+    "pretest": "npm run check:browser-build",
     "test": "node --test",
     "check:secrets": "node scripts/check-secrets.js",
     "verify:openrouter": "node scripts/verify-openrouter-models.js",
