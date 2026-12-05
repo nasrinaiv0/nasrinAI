@@ -7,19 +7,8 @@ import { estimateTokens } from './token-estimate.js';
 import { redactForProvider } from './redact.js';
 import { HttpError } from '../http/errors.js';
 import { prioritizeOpenRouterCandidates } from './openrouter-catalog.js';
-import { OPENROUTER_MODEL_ROUTING } from './openrouter-tier-routing.js';
 import { isOpenRouterChatCandidateEligible } from './openrouter-runtime-eligibility.js';
 import { needsWeb } from '../web/search.js';
-
-// Quick Free/Guest OpenRouter chat is restricted to the maintained NasrinAI
-// routing catalog. Live discovery may verify availability, but must never expand
-// entitlements by injecting arbitrary newly-listed :free models.
-const QUICK_FREE_OPENROUTER_CHAT_IDS = new Set(OPENROUTER_MODEL_ROUTING
-  .filter((entry) => entry.tiers.some((tier) => tier === 'guest' || tier === 'quick-free')
-    && entry.endpoint === 'chat'
-    && ['text', 'safety'].includes(entry.category)
-    && /:free$/i.test(entry.id))
-  .map((entry) => entry.id));
 
 // The routing policy (Phase 4.1), between chat and the router:
 //
@@ -170,19 +159,16 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
       let ignoreCooldowns = false;   // set once when every candidate is cooling down: try them anyway rather than fail
       let emptyFailovers = 0;        // empty or cut-off answers that moved on to another model
       let lastEmpty = null;          // the last empty answer, returned only if no other model is left
-      // Live catalog candidates extend paid-tier routing without changing the
-      // Quick/guest allowlist. Failure to read the catalog must not block static
-      // configured routes.
-      let liveOpenRouterModels = [];
-      // Discover live OpenRouter text-capable models for every tier. Guest/Quick
-      // are filtered to :free IDs below, while paid tiers may use the broader list.
+      // Live discovery supplies task-compatible :free variants for Quick Free
+      // and guests. Configured models can still be tried if discovery fails.
+      let liveOpenRouterModels = new Set();
       if (typeof provider.listModelsForTask === 'function') {
         try {
-          liveOpenRouterModels = await provider.listModelsForTask('openrouter', {
+          liveOpenRouterModels = new Set(await provider.listModelsForTask('openrouter', {
             task: plan.task,
             requiresTools: Array.isArray(req.tools) && req.tools.length > 0,
             attachments
-          });
+          }));
         } catch (catalogError) {
           logger.warn('OpenRouter live model discovery failed; using configured routes', {
             task: plan.task, error: catalogError?.message || 'unknown'
@@ -206,7 +192,7 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
           const configuredOpenRouterIds = new Set((tierCandidates || [])
             .filter((candidate) => candidate.provider === 'openrouter')
             .map((candidate) => candidate.model));
-          const dynamicOpenRouterCandidates = liveOpenRouterModels
+          const dynamicOpenRouterCandidates = [...liveOpenRouterModels]
             .filter((model) => !configuredOpenRouterIds.has(model))
             .map((model) => ({ provider: 'openrouter', model, effort: null }));
           // Try live-discovered candidates before the static shortlist so
@@ -255,12 +241,7 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
               paidQuick: plan.paidQuick,
               task: plan.task,
               verifiedIds: liveOpenRouterModels
-            }) && (
-              (strictQuickFree && (QUICK_FREE_OPENROUTER_CHAT_IDS.has(candidate.model) || candidate.model === 'openai/gpt-6-luna'))
-              || (freeQuick && !strictQuickFree)
-              || (paidQuick && !/:free$/i.test(candidate.model) && candidate.model !== 'openai/gpt-6-luna')
-              || (!freeQuick && !paidQuick)
-            );
+            });
           });
           if (strictQuickFree) {
             const eligibleFreeKeys = eligibleCandidates
@@ -333,7 +314,7 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
           // In non-OpenRouter test/local configurations, preserve a usable
           // tier-model fallback if all configured level candidates were filtered
           // out. Do not use this escape hatch for free Quick with OpenRouter,
-          // where the free-model allowlist must remain authoritative.
+          // where the free-model eligibility checks must remain authoritative.
           if (!candidates.length && !r.quickNemotronOnly) {
             const fallbackTier = config.ai.tiers?.[plan.tier] || config.ai.tiers?.nasrinai;
             if (fallbackTier) candidates.push(fallbackTier);

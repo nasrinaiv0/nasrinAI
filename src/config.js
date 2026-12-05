@@ -318,9 +318,8 @@ export function loadConfig(env = process.env) {
     ...(has('gemini') ? [{ provider: 'gemini', model: 'gemini-3.1-flash-lite', effort: null }] : []),
     ...(has('openai') ? [{ provider: 'openai', model: 'gpt-4o-mini', effort: null }] : [])
   ].map((s) => Object.freeze(s)));
-  // Guest/free Quick prefers explicitly free OpenRouter models, then separately configured
-  // free-provider allowlists, and keeps GPT-6 Luna as the final emergency fallback.
-  // Never use openrouter/free, which does not guarantee a model family.
+  // Keep configured free models available alongside live catalog discovery.
+  // Exact IDs let the policy track availability and limits for each model.
   const nemotronDefaults = has('openrouter') ? [
     // Keep Guest/Quick Free on the configured NasrinAI chat-capable free catalog.
     'openrouter:nvidia/nemotron-3.5-lightning:free',
@@ -331,9 +330,8 @@ export function loadConfig(env = process.env) {
     'openrouter:google/gemma-4-26b-a4b-it:free',
     'openrouter:google/gemma-4-31b-it:free'
   ] : [];
-  // Operators may add any OpenRouter model currently marked explicitly free
-  // in the provider catalog without code changes. Ignore non-free IDs so this
-  // configuration cannot turn Guest/Quick into a paid route.
+  // Operators can add explicitly free IDs to their configured route order.
+  // The runtime still verifies extra IDs against OpenRouter's live catalog.
   const configuredOpenRouterFreeModels = has('openrouter')
     ? String(env.OPENROUTER_FREE_MODELS || '')
       .split(/[;,\n]/)
@@ -389,7 +387,7 @@ export function loadConfig(env = process.env) {
     // In auto mode, intent classification always checks OpenRouter's
     // level-appropriate model first, even when ROUTE_LEVEL_n is customized.
     // In auto mode, put the configured OpenRouter tier model first for intent
-    // scanning. Quick/guest policy filters this to the Nemotron allowlist later.
+    // scanning. Quick/guest policy applies free model eligibility later.
     const openRouterFirst = aiProvider === 'openrouter' && has('openrouter')
       ? [Object.freeze({ provider: 'openrouter', model: n === 1 ? tiers.nasrinai.model : n === 2 ? tiers.pro.model : n === 3 ? tiers.max.model : tiers.ultra.model, effort: null })]
       : [];
@@ -985,7 +983,7 @@ export function loadConfig(env = process.env) {
     // must accept the current Terms before using the service.
     legal: Object.freeze({
       terms: String(env.LEGAL_TERMS_VERSION || '2026-10-13').trim().slice(0, 40),
-      privacy: String(env.LEGAL_PRIVACY_VERSION || '2026-12-04').trim().slice(0, 40),
+      privacy: String(env.LEGAL_PRIVACY_VERSION || '2026-12-05').trim().slice(0, 40),
       requireTerms: String(env.LEGAL_REQUIRE_TERMS ?? 'true').toLowerCase() !== 'false'
     }),
     // Pictures (Phase 4.2): Gemini image model, one image per request.
@@ -1046,11 +1044,6 @@ export function loadConfig(env = process.env) {
       provider: aiProvider,
       openaiApiKey: String(env.OPENAI_API_KEY || ''),
       openrouterApiKey: String(env.OPENROUTER_API_KEY || ''),
-      // OpenRouter data policy for chat: allow (default) or deny. Private requests always use deny.
-      openrouterDataCollection: (() => {
-        const v = String(env.OPENROUTER_DATA_COLLECTION ?? '').trim().toLowerCase();
-        return v === '' || v === 'allow' ? 'allow' : 'deny';
-      })(),
       // The OpenAI provider's default model (usage records, health check).
       openaiModel: tiers.nasrinai.provider === 'openai' ? tiers.nasrinai.model : (fallback ? fallback.model : 'gpt-4o-mini'),
       // MOVO server-to-server chat: direct OpenAI first, then GPT-6 Luna through
