@@ -6,11 +6,11 @@ version as the fallback until the Python version is verified live.
 | Phase | Area | Status |
 |---|---|---|
 | 1 | Link reader + same-site crawl (`nasrinai_ai/web/read_link.py`, `api/py/read_link.py`) | Merged (#735). Off by default (`PY_LINK_READER`) |
-| 2 | Web search, citations, page previews (`src/web/*`) | 2a citations: this PR, off by default (`PY_CITE`). Search and previews: planned |
+| 2 | Web search, citations, page previews (`src/web/*`) | 2a citations merged (#737). 2b preview metadata implemented behind `PY_PAGE_PREVIEWS`. Web search pending. |
 | 3 | RAG: knowledge retrieval, embeddings, semantic cache (`src/knowledge`, `src/ai/embeddings.js`, `src/semanticCache.js`) | Planned |
 | 4 | Agents and tools: tool engine, MCP client, research agent (`src/tools`, `src/mcp`, `src/research*.js`) | Planned |
 | 5 | Model routing and orchestration: classify, policy, router, professional AI, planning council (`src/ai/*`) | Planned; needs the shared spend ledger from Python |
-| 6 | Browser app to TypeScript (`public/*.js`) | Planned |
+| 6 | Browser app to TypeScript (`public/*.js`) | Creative intent, shortcuts, and citation formatting migrated. Other scripts pending. |
 
 ## Phase 1: link reader
 
@@ -29,7 +29,7 @@ version as the fallback until the Python version is verified live.
 
 1. Vercel → nasrinai → Settings → Environment Variables (Production and Preview):
    - `PY_AI_SECRET` = the output of `openssl rand -hex 32` (mark as Sensitive)
-   - `PY_AI_URL` = `https://nasrinai.com/api/py/read_link`
+   - `PY_AI_URL` = the same environment's `/api/py/read_link` URL. For production use `https://nasrinai.com/api/py/read_link`.
    - `PY_LINK_READER` = `true`
 2. Redeploy, paste a link in a chat, and check that it is read. If anything looks wrong, set `PY_LINK_READER=false`.
 
@@ -59,3 +59,13 @@ version as the fallback until the Python version is verified live.
 1. Phase 1's `PY_AI_URL` and `PY_AI_SECRET` must be set (above).
 2. Vercel → nasrinai → Settings → Environment Variables (Production and Preview): `PY_CITE` = `true`. Redeploy.
 3. Ask for a citation of a journal article link and of a DOI. If anything looks wrong, set `PY_CITE=false`.
+
+## Phase 2b · Page previews
+
+The internal link reader accepts `{"op":"preview","url":"…"}` and returns the final source URL and up to three candidate image URLs. Node keeps the public API, the preview cache, and image fetching and validation. If the Python response is unavailable or invalid, Node reads the page directly. Crawl and citation fallbacks also stay in JavaScript after a failed Python request.
+
+For a Vercel preview, configure that environment's `PY_AI_URL` and sensitive `PY_AI_SECRET`, then set `PY_PAGE_PREVIEWS=true`. Check an article with a preview image and verify that previewing still works when Python is unavailable. The flag defaults to off independently of the reader and citation flags. Set it to `false` to roll back the preview metadata change.
+
+## Browser TypeScript
+
+Edit `browser/creative-intent.ts` or `browser/cite.ts` and run `npm run build:browser`. Commit each generated asset in `public/` with its TypeScript source. CI rebuilds the assets and checks for drift. The HTML uses the original script URLs.

@@ -8,6 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from nasrinai_ai.web import read_link as rl  # noqa: E402
+from nasrinai_ai.web.page_preview import preview_image_urls  # noqa: E402
 
 FIXTURE = os.path.join(os.path.dirname(__file__), 'fixtures', 'read-link-parity.json')
 with open(FIXTURE, encoding='utf-8') as fh:
@@ -34,6 +35,13 @@ HTML = {'content-type': 'text/html; charset=utf-8'}
 
 
 class Parity(unittest.TestCase):
+    def test_preview_images_match_javascript(self):
+        path = os.path.join(os.path.dirname(FIXTURE), 'page-preview-parity.json')
+        with open(path, encoding='utf-8') as fh:
+            for case in json.load(fh):
+                with self.subTest(page=case['pageUrl']):
+                    self.assertEqual(preview_image_urls(case['html'], case['pageUrl']), case['imageUrls'])
+
     def test_addresses_match_javascript(self):
         for ip, expected in PARITY['addresses']:
             with self.subTest(ip=ip):
@@ -154,6 +162,17 @@ class Endpoint(unittest.TestCase):
     def test_requires_the_secret(self):
         self.assertEqual(self.call({'url': 'https://a.example/'}, auth='Bearer wrong')[0], 401)
         self.assertEqual(self.call({'url': 'https://a.example/'}, auth='')[0], 401)
+
+    def test_preview_returns_only_image_candidates_and_requires_authentication(self):
+        url = 'https://a.example/source'
+        preview = {'pageUrl': url, 'imageUrls': ['https://a.example/photo.png']}
+        request = {'op': 'preview', 'url': url}
+        reader = mock.Mock(return_value={'url': url, 'html': '<meta name="og:image" content="/photo.png">', 'text': 'Source page'})
+        with mock.patch.object(self.mod, 'read_link', reader):
+            self.assertEqual(self.call(request, auth='')[0], 401)
+            reader.assert_not_called()
+            self.assertEqual(self.call(request), (200, {'preview': preview}))
+            reader.assert_called_once_with(url, with_html=True, max_chars=200)
 
     def test_validates_input(self):
         self.assertEqual(self.call({'url': 'https://a.example/'}, method='PUT')[0], 405)

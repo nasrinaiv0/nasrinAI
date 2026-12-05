@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isPublicAddress, checkUrl, htmlToText, linksIn, readLink, crawlSite, useRemoteReader } from '../src/web/read-link.js';
 import { createPythonReader } from '../src/web/py-ai.js';
+import { createPagePreviews, previewImageUrls } from '../src/web/page-preview.js';
 import { loadConfig } from '../src/config.js';
 
 const parity = JSON.parse(readFileSync(new URL('./fixtures/read-link-parity.json', import.meta.url), 'utf8'));
@@ -51,6 +52,21 @@ test('readLink uses the python reader, falls back to JavaScript when it cannot a
   }
 });
 
+test('a failed remote crawl falls back without sending any page reads back to the remote reader', async () => {
+  const calls = [];
+  useRemoteReader({
+    crawlSite: async () => { calls.push('crawl'); return null; },
+    readLink: async () => { calls.push('read'); return null; }
+  });
+  try {
+    const input = 'not a URL';
+    assert.deepEqual(await crawlSite(input), [{ url: input, error: 'not a public web address' }]);
+    assert.deepEqual(calls, ['crawl']);
+  } finally {
+    useRemoteReader(null);
+  }
+});
+
 test('config: the python reader is off by default and needs https and a strong secret', () => {
   const base = { NODE_ENV: 'test' };
   assert.equal(loadConfig(base).web.python, null);
@@ -62,4 +78,51 @@ test('config: the python reader is off by default and needs https and a strong s
   const weak = loadConfig({ ...on, PY_AI_SECRET: 'short' });
   assert.equal(weak.web.python, null);
   assert.ok(weak.warnings.some((w) => w.startsWith('PY_AI_SECRET')));
+});
+
+test('page-preview candidates match the shared Python and JavaScript fixture', () => {
+  const fixtures = JSON.parse(readFileSync(new URL('./fixtures/page-preview-parity.json', import.meta.url), 'utf8'));
+  for (const { pageUrl, html, imageUrls } of fixtures) assert.deepEqual(previewImageUrls(html, pageUrl), imageUrls);
+});
+
+test('Python page previews opt in separately and require the shared service configuration', () => {
+  const base = { NODE_ENV: 'test', PY_AI_URL: 'https://nasrinai.com/api/py/read_link', PY_AI_SECRET: 'a'.repeat(40) };
+  assert.equal(loadConfig(base).web.pythonPagePreviews, null);
+  const config = loadConfig({ ...base, PY_PAGE_PREVIEWS: 'true' });
+  assert.equal(config.web.python, null);
+  assert.equal(config.web.pythonPagePreviews.url, base.PY_AI_URL);
+  assert.equal(loadConfig({ ...base, PY_PAGE_PREVIEWS: 'true', PY_AI_SECRET: '' }).web.pythonPagePreviews, null);
+});
+
+test('page previews use Python metadata and fall back to JavaScript when the service fails', async () => {
+  const url = 'https://example.com/article';
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+  const preview = { pageUrl: url, imageUrls: ['https://example.com/cover.png'] };
+  for (const [status, response, expectedImage] of [
+    [200, { preview }, 'https://example.com/cover.png'],
+    [503, {}, 'https://example.com/fallback.png'],
+    [200, { preview: { ...preview, imageUrls: ['data:image/png;base64,AAAA'] } }, 'https://example.com/fallback.png']
+  ]) {
+    let sent;
+    const reader = createPythonReader({
+      url: 'https://service.example/api/py/read_link',
+      secret: 's'.repeat(40),
+      fetchImpl: async (_endpoint, request) => {
+        sent = JSON.parse(request.body);
+        return reply(status, response)();
+      }
+    });
+    const images = [];
+    const previews = createPagePreviews({
+      remotePreview: reader.pagePreview,
+      readLinkImpl: async () => ({ url, html: '<meta property="og:image" content="/fallback.png">' }),
+      readBytesImpl: async (imageUrl) => {
+        images.push(imageUrl);
+        return { bytes: png };
+      }
+    });
+    assert.deepEqual(await previews.preview(url), { type: 'image/png', bytes: png, pageUrl: url });
+    assert.deepEqual(sent, { op: 'preview', url });
+    assert.deepEqual(images, [expectedImage]);
+  }
 });

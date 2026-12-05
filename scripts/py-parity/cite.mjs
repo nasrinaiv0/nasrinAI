@@ -6,7 +6,8 @@ import { doiOf, personOf, metaFromHtml, metaFromCrossref } from '../../src/web/c
 
 const dois = [
   'https://doi.org/10.1038/nphys1170', 'doi:10.1000/XYZ123.', 'see (10.1234/abc.def), page 3', 'https://x.example/10.5555%2Fenc%20x',
-  '10.1234/abc;', 'no doi here', '', null, '100% sure 10.1234/a%zz', '10.12/too-short', 'https://dx.doi.org/10.1145/3292500.3330701]'
+  '10.1234/abc;', 'no doi here', '', null, '100% sure 10.1234/a%zz', '10.12/too-short', 'https://dx.doi.org/10.1145/3292500.3330701]',
+  'https://example.org/archive/%FF', 'https://example.org/archive/%FF DOI:10.1038%2Farticle'
 ];
 const people = ['Cruz, Ana', 'Ana Cruz', 'Ana B. Cruz', 'University of the Philippines', 'Madonna', '<b>Ana</b>  Cruz',
   ',x', 'a, b, c', '', null, 'World Health Organization', 'NASA Team', 'Juan dela Cruz Jr.', 'Acme Inc.'];

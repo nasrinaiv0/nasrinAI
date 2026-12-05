@@ -40,6 +40,9 @@
   const STRING = '"(?:[^"\\\\\\n]|\\\\.)*"?|\'(?:[^\'\\\\\\n]|\\\\.)*\'?';
   const STRINGS = { js: '`(?:[^`\\\\]|\\\\[\\s\\S])*`?|' + STRING, py: '"""[\\s\\S]*?(?:"""|$)|\'\'\'[\\s\\S]*?(?:\'\'\'|$)|' + STRING, go: '`[^`]*`?|' + STRING };
   const PATTERNS = {};
+  // Code blocks the chat can preview or run (docs/artifacts.md).
+  const ARTIFACT_KINDS = { html: 'html', htm: 'html', xhtml: 'html', svg: 'svg', js: 'js', javascript: 'js', mjs: 'js', python: 'python', py: 'python', python3: 'python' };
+
   function pattern(lang) {
     if (PATTERNS[lang]) return PATTERNS[lang];
     const parts = [
@@ -400,9 +403,19 @@
         const code = [];
         i++;
         while (i < lines.length && !lines[i].trim().startsWith('```')) code.push(lines[i++]);
+        const closed = i < lines.length;
         const wrap = add(el('div', 'code-block'));
         const head = el('div', 'code-head');
         head.appendChild(el('span', 'code-lang', lang || 'code'));
+        // Artifacts (docs/artifacts.md): a finished block can be previewed or run in the
+        // isolated artifact frame (HTML, SVG, JavaScript) or the server sandbox (Python).
+        const artifact = closed ? ARTIFACT_KINDS[lang.toLowerCase()] : null;
+        if (artifact && code.join('\n').trim()) {
+          const act = el('button', artifact === 'html' || artifact === 'svg' ? 'code-preview' : 'code-run', artifact === 'html' || artifact === 'svg' ? 'Preview' : 'Run');
+          act.type = 'button';
+          act.dataset.kind = artifact;
+          head.appendChild(act);
+        }
         const copy = el('button', 'code-copy', 'Copy');
         copy.type = 'button';
         copy.dataset.copy = code.join('\n');
