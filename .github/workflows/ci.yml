@@ -22,6 +22,19 @@ jobs:
       - run: git diff --exit-code package-lock.json
       - run: npm audit --audit-level=high
 
+  artifact-runtime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm ci --prefix scripts/artifact-runtime --ignore-scripts --no-audit --no-fund
+      - run: npm audit --prefix scripts/artifact-runtime --omit=dev --audit-level=high
+      - run: node scripts/artifact-runtime/verify.mjs
+      - run: git diff --exit-code scripts/artifact-runtime/package-lock.json
+
   test:
     runs-on: ubuntu-latest
     steps:

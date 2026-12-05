@@ -236,3 +236,32 @@ test('chat attachment references return stable IDs that can be fetched only by t
     tenantId: PLATFORM_TENANT_ID, actor: { type: 'user', id: 'different-user' }, prefs: {}
   }, refs[0].id), (err) => err.status === 404);
 });
+
+
+test('artifact binary storage is explicit, owner-isolated, attachment-only and exact bytes', async () => {
+  await withApp(async ({ url }) => {
+    const bytes=Buffer.from('%PDF-1.4\\nfictional fixture\\n%%EOF');
+    const body={kind:'pdf',data:bytes.toString('base64')};
+    const guest=await guestToken(url);
+    assert.equal((await postJson(url+'/v1/artifacts/save',body,bearer(guest))).status,403);
+    assert.equal((await postJson(url+'/v1/artifacts/save',{kind:'html',data:body.data},bearer(USER_TOKEN))).status,400);
+    assert.equal((await postJson(url+'/v1/artifacts/save',{kind:'pdf',data:'not base64!'},bearer(USER_TOKEN))).status,400);
+    const response=await postJson(url+'/v1/artifacts/save',body,bearer(USER_TOKEN));
+    assert.equal(response.status,201);
+    const f=await response.json();
+    assert.equal(f.size,bytes.length);
+    assert.match(f.sha256,/^[a-f0-9]{64}$/);
+    const path='/v1/storage/sent/'+f.id;
+    assert.equal((await get(url,path,OTHER)).status,404);
+    const own=await get(url,path,USER_TOKEN);
+    assert.equal(own.status,200);
+    assert.equal(own.headers.get('content-type'),'application/octet-stream');
+    assert.match(own.headers.get('content-disposition'),/^attachment/);
+    assert.deepEqual(Buffer.from(await own.arrayBuffer()),bytes);
+    assert.equal((await del(url,'/v1/storage/file_sent/'+f.id,OTHER)).status,404);
+    const list=await (await get(url,'/v1/storage',USER_TOKEN)).json();
+    assert.equal(list.items.find(i=>i.id===f.id).kind,'file_sent');
+    assert.equal((await del(url,'/v1/storage/file_sent/'+f.id,USER_TOKEN)).status,200);
+    assert.equal((await get(url,path,USER_TOKEN)).status,404);
+  });
+});

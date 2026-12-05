@@ -15,7 +15,8 @@ artifact controls; unknown labels fail closed.
 | python, py, python3 | Python program | Existing signed-in Vercel code sandbox; source download |
 | text, markdown, json, yaml, xml, sql, css, typescript | Text source | Plain source, formatted JSON, source export |
 | csv | CSV text | Plain source; exported as .txt to prevent automatic spreadsheet formula execution |
-| jsx, tsx, mermaid | Source | Source-only; compilation/diagram rendering not yet supported |
+| jsx, tsx | Self-contained default-exported React component | Pinned offline isolated screenshot and click replay; source export |
+| mermaid | Mermaid diagram source | Strict offline isolated screenshot; source export |
 | pdf | Printable ASCII text | Basic paginated PDF with Helvetica; Unicode refused explicitly |
 | docx | Unicode paragraph text | Real Word OOXML document |
 | xlsx | JSON array of scalar rows | Real Excel OOXML workbook; bounded table preview; strings never formulas |
@@ -51,7 +52,7 @@ cross-account retries; stale responses are ignored. Project snapshot saving is
 disabled until add-and-link is atomic, because the existing API creates the
 Library item before linking to a project. The snapshot text is subject to
 existing Library search and optional AI retrieval preferences. Binary exports
-are generated in the browser on demand; actual binary object persistence,
+are generated in the browser on demand; atomic quota enforcement,
 artifact-level concurrency/quotas, project save transactions, and durable
 per-artifact version metadata require separate design and acceptance.
 
@@ -65,8 +66,7 @@ per-artifact version metadata require separate design and acceptance.
   screenshot bytes are returned, never live HTML, remote URLs or iframes.
   The service fails closed on missing configuration, invalid source, unavailable
   rate store, rate limit (12 per owner/hour), or browser errors. Sandboxes stop
-  in finally; their timeout is a backstop. This is a static screenshot, not an
-  interactive application or a full browser session. Actual deployed snapshot
+  in finally; their timeout is a backstop. This is a screenshot with bounded click replay, not a live browser session. Actual deployed snapshot
   acceptance, egress verification and resource-exhaustion tests are required
   before release. No legacy active HTML fallback.
 - The existing iframe accepts only JavaScript worker requests. Parent checks
@@ -89,9 +89,7 @@ respect reduced motion. Visual acceptance remains a release gate.
 
 - Validate actual snapshot-based browser launch, data URL support, egress denial,
   cleanup, resource exhaustion, JPEG output and failed configuration with
-  fictional source; test HTML/SVG on exact-head preview. React/JSX/TSX and
-  Mermaid rendering need a pinned offline runtime in a dedicated sandbox;
-  do not add a CDN or local active fallback.
+  fictional source; test HTML/SVG on exact-head preview. React/JSX/TSX and Mermaid require a prepared dedicated snapshot; verify that snapshot on the exact deployed head.
 - Verify full-app browser keyboard/touch, signed-in Library save/reopen, account
   switches during execution and save, browser downloads and light/dark at
   phone/tablet/desktop widths. Validate native Office compatibility and
@@ -109,3 +107,44 @@ respect reduced motion. Visual acceptance remains a release gate.
   or deployment promotion. Keep PR #759 draft. Revert this continuation commit
   to roll back code, or disable the isolated preview configuration; do not
   delete user Library items automatically.
+
+
+## Phase 3 draft continuation
+
+The isolated renderer supports a dedicated ARTIFACT_BROWSER_SNAPSHOT_ID
+created by scripts/create-artifact-browser-snapshot.mjs, using a separate
+lockfile for React 19.3.1, React DOM 19.3.1, Mermaid 12.4.1, esbuild 0.28.2
+and TypeScript 5.9.3. Install/audit only during snapshot preparation; no
+network or install during execution. React accepts a self-contained default
+export and allowlisted React imports, validated with a TypeScript AST and
+esbuild resolver. Mermaid uses strict mode, bounded text/edges, no HTML labels.
+Untrusted output stays in a disposable browser; only raster bytes leave it.
+The dedicated snapshot is not provisioned in production by this PR.
+
+Remote rendering now accepts up to four integer viewport click pairs
+(960 × 720). Every request recreates a fresh browser, renders the selected
+source and replays the bounded clicks via fixed mouse commands. This is
+not live streaming or persistent session state; timers/randomness may make
+replay nondeterministic. The existing 12 renders/hour rate limit applies to
+initial and replay requests. Mouse/touch coordinate mapping and keyboard
+coordinate fields are present; no arbitrary script, selector or shell command
+is accepted as an interaction. Rendering is disabled if snapshot launch or
+compilation fails; no active local fallback.
+
+Explicit Keep file in Library stores generated PDF/DOCX/XLSX/PPTX/IPYNB/PNG/JPEG
+bytes using the existing service-only sent_files table with null conversation
+and authenticated owner scope. 1.5 MB maximum, rate-limited, existing
+storage quota checked, no inline serving (octet-stream attachment), digest
+returned. Source snapshots and binaries remain separate entries. Signature
+checks are not malware scanning or full format validation; treat every saved
+download as untrusted. Existing retention and account deletion apply; no
+project save until project linking is atomic. The existing non-atomic storage
+quota remains a concurrency limitation and requires a forward-only design
+before production release. No new tables or production migration.
+
+Review: verify actual snapshot browser startup and deny-all policy, click
+coordinates and replay nondeterminism, React import constraints, Mermaid
+render errors and resource bounds, authentic document readback, large and
+concurrent binary saves, user/tenant isolation, privacy, touch and keyboard.
+Do not promote or merge; independent Claude review and full app acceptance
+remain required.

@@ -1,3 +1,10 @@
+## Universal artifact workspace — offline runtime and private binary saves — 2026-12-05
+
+- Continue draft PR #759 from 373ca386d35d838db1d3c5ab746f0a6ababcfb8c. Add a dedicated locked offline compiler (React/React DOM 19.3.1, Mermaid 12.4.1, esbuild 0.28.2, TypeScript 5.9.3), allowlisted imports, strict Mermaid mode, optional dedicated browser snapshot setup, and up to four bounded coordinate-click replays in fresh disposable browser instances. No live session, external dependencies fetched at render time, or active local fallback.
+- Reuse the private owner-scoped sent_files store for explicit generated artifact binary saves, with 1.5 MB bound, signature checks, per-user rate limit, attachment-only reads and SHA-256 response. No new table, bucket or production migration. Storage quota is checked but not atomic; project saves remain disabled; signatures are not malware scanning.
+- Update privacy disclosure and setup docs within the same unreleased draft privacy revision. Isolated runtime install/audit reported zero vulnerabilities; TypeScript browser build and initial 79 focused tests passed; actual Chromium rendered React stateful button and Mermaid SVG and rejected hostile fetch after Vercel network closure. Unauthorized React import rejected even when unused. Full component viewport/browser harness and production-equivalent snapshot acceptance remain open. Independent Claude review is required; no merge, production configuration change, migration, or publication.
+- Rollback: revert continuation commits; preserve previously saved private files, all prior PRs and existing release gates.
+
 ## Artifact workspace CI privacy contract correction — 2026-12-05
 
 - Exact-head CI at 2d37a413371737cfba257b5ff313903c76010fc0 reported 1,379 passed, one failed, one skipped. The only failure was test/page.test.js expecting the old privacy version 2026-12-04 in /v1/status; the legal notice and config intentionally use 2026-12-05. Dependency audit and database jobs passed.

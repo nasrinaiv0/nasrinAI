@@ -4877,3 +4877,8 @@ body.artifact-open { overflow: hidden; }
 .artifact-slide-preview h3 { font-size:clamp(1rem,2.5vw,1.4rem); margin:.5rem 0; overflow-wrap:anywhere; }
 .artifact-slide-preview p { font-size:.85rem; white-space:pre-wrap; overflow-wrap:anywhere; }
 .artifact.is-full .artifact-document-preview { max-height:none; }
+
+
+.artifact-interaction .artifact-raster {cursor:crosshair;}
+.artifact-coordinate {width:6.8rem;min-width:0;box-sizing:border-box;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:.55rem;padding:.5rem;font:inherit;font-size:.8rem;}
+.artifact-coordinate:focus-visible {outline:2px solid currentColor;outline-offset:2px;}

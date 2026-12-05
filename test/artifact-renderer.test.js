@@ -27,7 +27,7 @@ test('renderer fails closed on missing snapshot, denied rate, invalid caller/sou
     [{snapshotId:null},caller,{kind:'html',source:'x'},503],
     [{allowed:false},caller,{kind:'html',source:'x'},429],
     [{}, {tenantId:'tenant',actor:{type:'guest',id:'g'}},{kind:'html',source:'x'},403],
-    [{},caller,{kind:'react',source:'x'},400],
+    [{},caller,{kind:'unknown',source:'x'},400],
     [{},caller,{kind:'html',source:'é'.repeat(10001)},400],
     [{fail:true},caller,{kind:'html',source:'x'},503]
   ]){
@@ -48,4 +48,13 @@ test('HTTP render route requires signed-in owner and does not return live HTML',
     assert.equal(r.status,200);assert.equal((await r.json()).result.data,shot);
     assert.deepEqual(calls,[['user-1',{kind:'html',source:'x'}]]);
   }finally{await srv.close();}
+});
+
+
+test('remote interaction replay validates coordinates and sends only fixed mouse commands',async()=>{
+  const {renderer,events}=fixture();
+  const result=await renderer.render(caller,{kind:'html',source:'<button>Click</button>',actions:[{x:20,y:30}]});
+  assert.equal(result.mode,'replay');
+  assert.deepEqual(events.filter(e=>e[0]==='command'&&e[1][0]==='mouse').map(e=>e[1]),[['mouse','move','20','30'],['mouse','down','left'],['mouse','up','left']]);
+  for(const actions of [[{x:960,y:0}],[{x:'1',y:2}],[{x:1,y:2,script:'x'}],Array(5).fill({x:1,y:1})])await assert.rejects(renderer.render(caller,{kind:'html',source:'x',actions}),e=>e.status===400);
 });

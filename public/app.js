@@ -4915,7 +4915,8 @@
     return {
       isCurrent: owner ? isCurrent : () => !account,
       runRemote: async (language, code) => (await request('/v1/code/run', { language, code })).result,
-      renderRemote: owner ? async (kind, source) => (await request('/v1/artifacts/render', { kind, source })).result : null,
+      renderRemote: owner ? async (kind, source, actions = []) => (await request('/v1/artifacts/render', { kind, source, actions })).result : null,
+      saveBinary: owner && !projectId && libraryOn ? async (kind, data) => request('/v1/artifacts/save', {kind, data}) : null,
       saveSnapshot: owner && !projectId && libraryOn ? async (payload, kind) => request('/v1/library', {
         kind: 'file', title: 'artifact-' + kind + '-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json', text: payload
       }) : null

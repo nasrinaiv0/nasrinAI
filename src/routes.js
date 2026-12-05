@@ -89,7 +89,7 @@ export function buildRoutes({ config, gateway, store = null, limiter, usageLog =
 
   notices = notices || createNotices({ plans, store, config, now });
   const linkedin = createLinkedInIntegration({ config, logger });
-  artifactRenderer ||= createArtifactRenderer({ store, snapshotId: config.codingBrowser?.snapshotId || null, logger });
+  artifactRenderer ||= createArtifactRenderer({ store, snapshotId: config.codingBrowser?.artifactSnapshotId || config.codingBrowser?.snapshotId || null, logger });
   // Files sent inside a request (base64) stay within this; larger ones are direct uploads.
   const inlineBytes = config.ai.attachments.maxInlineBytes ?? config.ai.attachments.maxTotalBytes;
   // Which moment the page asks about: ?when=open (default) or ?when=new_chat.
@@ -1311,6 +1311,17 @@ return { body: { sites: await connect.list(caller) } }; }
         const fileLinks = projects ? await projects.links(caller, 'file').catch(() => ({})) : {};
         const link = (i) => (i.kind === 'chat' ? chatLinks[i.id] : i.kind === 'file' ? fileLinks[i.id] : undefined);
         return { body: { ...out, items: out.items.map((i) => (link(i) !== undefined || i.kind === 'chat' || i.kind === 'file' ? { ...i, project_id: link(i) || null } : i)) } };
+      }
+    },
+    {
+      method: 'POST',
+      path: '/v1/artifacts/save',
+      scope: 'chat',
+      body: true,
+      maxBody: 2_100_000,
+      handler: async ({ caller, body }) => {
+        if (!storage) throw new HttpError(404, 'not_found', 'Not found.');
+        return { status: 201, body: await storage.saveArtifact(caller, body) };
       }
     },
     {

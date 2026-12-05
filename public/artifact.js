@@ -73,10 +73,10 @@
    * Opens (or replaces) the artifact panel under a code block.
    * @param {{ block: HTMLElement, kind: Kind, code: string, runRemote?: RemoteRunner | null }} options
    */
-  function open({ block, kind, code, runRemote = null, renderRemote = null, savedSnapshot = null, saveSnapshot = null, isCurrent = () => true, autoRun = true }) {
+  function open({ block, kind, code, runRemote = null, renderRemote = null, savedSnapshot = null, saveSnapshot = null, saveBinary = null, isCurrent = () => true, autoRun = true }) {
     const descriptor = /** @type {any} */ (window).NasrinFormat?.artifactKind(kind);
     if (!block || !descriptor || descriptor.kind !== kind || typeof code !== 'string') return;
-    const label = descriptor.mode === 'frame' ? descriptor.label + ' · static' : descriptor.label;
+    const label = descriptor.mode === 'frame' ? descriptor.label + ' · isolated' : descriptor.label;
     const limit = descriptor.mode === 'remote' ? 20_000 : MAX_CODE;
     const codecs = /** @type {any} */ (window).NasrinArtifactFiles;
     if (savedSnapshot) {
@@ -195,7 +195,8 @@
       } finally { remoteBusy = false; }
     };
 
-    const runVisual = async () => {
+    let replay = [];
+    const runVisual = async (actions = []) => {
       if (!renderRemote || !isCurrent()) { setStatus('Sign in to render an isolated preview'); return; }
       if (remoteBusy || disposed) return;
       stop();
@@ -205,19 +206,43 @@
       const ticket = ++generation;
       setStatus('Rendering in an isolated browser…');
       try {
-        const result = await renderRemote(kind, code);
+        const result = await renderRemote(kind, code, actions);
         if (disposed || !isCurrent() || ticket !== generation) return;
-        if (result?.mime !== 'image/jpeg' || result.mode !== 'static' || typeof result.data !== 'string' || result.data.length > 466668) throw new Error('Invalid isolated preview');
+        if (result?.mime !== 'image/jpeg' || !['static','replay'].includes(result.mode) || typeof result.data !== 'string' || result.data.length > 466668) throw new Error('Invalid isolated preview');
         const bytes = Uint8Array.from(atob(result.data), c => c.charCodeAt(0));
         if (bytes.length < 4 || bytes[0] !== 255 || bytes[1] !== 216 || bytes.at(-2) !== 255 || bytes.at(-1) !== 217) throw new Error('Invalid isolated preview');
         imageUrl = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
         const img = /** @type {HTMLImageElement} */ (el('img', 'artifact-raster'));
-        img.alt = 'Static isolated artifact preview';
+        img.alt = 'Isolated artifact preview. Click to replay an interaction; use Render to reset.';
         const url = imageUrl;
         img.addEventListener('error', () => { if (!disposed && imageUrl === url) { stop(); stage.replaceChildren(); setStatus('Isolated preview could not be decoded'); } });
         img.src = url;
-        stage.replaceChildren(img);
-        setStatus('Static isolated preview');
+        replay = actions;
+        const surface = el('div','artifact-interaction');
+        surface.append(img);
+        const clickAt = (x,y) => {
+          if (replay.length >= 4) { setStatus('Four interactions used. Render to reset.'); return; }
+          if (!remoteBusy && !disposed && isCurrent()) void runVisual([...replay,{x,y}]);
+        };
+        img.addEventListener('click', event => {
+          const rect = img.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          clickAt(Math.min(959,Math.max(0,Math.floor((event.clientX-rect.left)*960/rect.width))),Math.min(719,Math.max(0,Math.floor((event.clientY-rect.top)*720/rect.height))));
+        });
+        const controls = el('div','artifact-workspace-tools');
+        const coordinate = (label,max) => {
+          const input = /** @type {HTMLInputElement} */ (el('input','artifact-coordinate'));
+          input.type='number';input.min='0';input.max=String(max);input.step='1';input.setAttribute('aria-label',label);input.placeholder=label;
+          return input;
+        };
+        const x=coordinate('X coordinate',959),y=coordinate('Y coordinate',719);
+        const click=textButton('Replay click',()=>{
+          if (x.value===''||y.value===''||!x.checkValidity()||!y.checkValidity()) {setStatus('Enter valid coordinates (0–959, 0–719)');return;}
+          clickAt(Number(x.value),Number(y.value));
+        });
+        controls.append(x,y,click);surface.append(controls);
+        stage.replaceChildren(surface);
+        setStatus('Isolated replay · ' + replay.length + '/4 clicks');
       } catch (err) {
         if (!disposed && isCurrent() && ticket === generation) setStatus(err instanceof Error ? err.message : 'Isolated preview unavailable');
       } finally { remoteBusy = false; }
@@ -298,7 +323,7 @@
     editor.hidden = true;
     const history = /** @type {HTMLSelectElement} */ (el('select', 'artifact-history'));
     history.setAttribute('aria-label', 'Session version history');
-    const note = el('span', 'artifact-note', 'Unsaved edits are session only' + (visual ? ' · isolated screenshot, not interactive; exported code may execute outside NasrinAI' : descriptor.mode === 'worker' ? ' · exported code may execute outside NasrinAI' : kind === 'csv' ? ' · CSV exported as plain text' : ''));
+    const note = el('span', 'artifact-note', 'Unsaved edits are session only' + (visual ? ' · isolated screenshot with bounded click replay (not a live session); exported code may execute outside NasrinAI' : descriptor.mode === 'worker' ? ' · exported code may execute outside NasrinAI' : kind === 'csv' ? ' · CSV exported as plain text' : ''));
     const textButton = (/** @type {string} */ text, /** @type {() => void} */ action) => {
       const button = /** @type {HTMLButtonElement} */ (el('button', 'artifact-tool', text));
       button.type = 'button';
@@ -376,6 +401,26 @@
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     });
     toolbar.append(edit, apply, history, download);
+    if (saveBinary && codecs?.supports(kind)) {
+      const saveFile = textButton('Keep file in Library', async () => {
+        if (saveBusy || disposed || !isCurrent()) return;
+        if (!editor.hidden && editor.value !== code) { setStatus('Save your source version first'); return; }
+        try {
+          const file = codecs.build(kind, code);
+          if (file.bytes.length > 1500000) throw new Error('Library file limit is 1.5 MB; use Export instead.');
+          let binary = '';
+          for (let i=0;i<file.bytes.length;i+=8192) binary += String.fromCharCode(...file.bytes.subarray(i,i+8192));
+          saveBusy = true;
+          saveFile.disabled = true;
+          setStatus('Saving file…');
+          const result = await saveBinary(kind, btoa(binary));
+          if (!disposed && isCurrent()) setStatus(result?.id ? 'File saved to Library' : 'File save not confirmed');
+        } catch (err) {
+          if (!disposed && isCurrent()) setStatus(err instanceof Error ? err.message : 'File could not be saved');
+        } finally { saveBusy = false; saveFile.disabled = false; }
+      });
+      toolbar.append(saveFile);
+    }
     if (kind === 'ipynb' && codecs && runRemote) {
       toolbar.append(textButton('Run Python cells', () => {
         if (!editor.hidden && editor.value !== code) { setStatus('Save your source version first'); return; }

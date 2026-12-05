@@ -55,12 +55,13 @@ test('finished registered blocks get their capability-specific action; unfinishe
   assert.deepEqual(buttons('```py\nprint(1)\n```'), [['Run', 'python']]);
   assert.deepEqual(buttons('```html\n<p>still streaming'), [], 'no button while the block is still being written');
   assert.deepEqual(buttons('```bash\nls\n```'), []);
-  for (const [alias, canonical] of Object.entries({ txt:'text', md:'markdown', json:'json', csv:'csv', yml:'yaml', xml:'xml', sql:'sql', ts:'typescript', tsx:'tsx', jsx:'jsx', css:'css', mmd:'mermaid' })) {
+  for (const [alias, canonical] of Object.entries({ txt:'text', md:'markdown', json:'json', csv:'csv', yml:'yaml', xml:'xml', sql:'sql', ts:'typescript', css:'css' })) {
     assert.deepEqual(buttons('```' + alias + '\nexample\n```'), [['Open', canonical]]);
   }
   for (const [alias, canonical] of Object.entries({pdf:'pdf',docx:'docx',xlsx:'xlsx',pptx:'pptx',ipynb:'ipynb',png:'png',jpg:'jpeg'})) {
     assert.deepEqual(buttons('```' + alias + '\nexample\n```'), [['Open', canonical]]);
   }
+  for (const [alias,canonical] of Object.entries({tsx:'tsx',jsx:'jsx',mmd:'mermaid'})) assert.deepEqual(buttons('```' + alias + '\nexample\n```'), [['Preview',canonical]]);
   for (const alias of ['constructor', '__proto__', 'toString', 'zip', 'exe', 'bash']) {
     assert.deepEqual(buttons('```' + alias + '\nexample\n```'), []);
   }
