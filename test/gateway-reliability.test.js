@@ -200,3 +200,34 @@ test('two status-less failures still allow the third healthy OpenRouter model to
   assert.equal(s.openrouter.calls.length, 3);
   assert.equal(s.groq.calls.length, 0);
 });
+
+test('free-model 429s do not block the GPT-6 Luna fallback (free-tier limits are not a gateway outage)', async () => {
+  // Production 2026-12-04: two :free models answered 429, the gateway was marked unavailable,
+  // and the designed Luna fallback for free Quick never ran ("NasrinAI cannot answer right now").
+  const env = { AI_PROVIDER: 'openrouter', OPENROUTER_API_KEY: 'or-test-key', OPENAI_API_KEY: '', GEMINI_API_KEY: '',
+    ROUTE_LEVEL_1: OR_MODELS.map((model) => 'openrouter:' + model).join(',') };
+  const config = loadConfig(env);
+  const openrouter = createFakeProvider({ models: [...OR_MODELS, 'openai/gpt-6-luna'],
+    failWith: (r) => /:free$/.test(r.model) ? new ProviderError('busy', 'free model rate limited', 429) : null,
+    reply: () => 'Luna answered.' });
+  openrouter.listModelsForTask = async () => [];
+  const router = createRouter({ providers: { openrouter }, config, logger: quiet });
+  const policy = createPolicy({ provider: router, config, logger: quiet, retryWaitMs: 0, sleep: async () => {} });
+  const result = await policy.run(policy.plan({ tier: 'nasrinai', message: 'Explain the solar system briefly.' }), request);
+  assert.equal(result.spec.model, 'openai/gpt-6-luna');
+  assert.equal(result.result.text, 'Luna answered.');
+  assert.ok(openrouter.calls.some((c) => c.model === 'openai/gpt-6-luna'));
+});
+
+test('429s on paid OpenRouter models still mark the gateway unavailable for the turn', async () => {
+  // OR_MODELS are :free, so use paid models to check that the shared-outage rule is kept.
+  const env = { AI_PROVIDER: 'openrouter', OPENROUTER_API_KEY: 'or-test-key', OPENAI_API_KEY: '', GEMINI_API_KEY: '',
+    ROUTE_LEVEL_1: 'openrouter:a/paid-one,openrouter:b/paid-two,openrouter:c/paid-three' };
+  const config = loadConfig(env);
+  const openrouter = createFakeProvider({ models: ['a/paid-one', 'b/paid-two', 'c/paid-three'], failWith: () => new ProviderError('busy', 'account rate limited', 429) });
+  openrouter.listModelsForTask = async () => [];
+  const router = createRouter({ providers: { openrouter }, config, logger: quiet });
+  const policy = createPolicy({ provider: router, config, logger: quiet, retryWaitMs: 0, sleep: async () => {} });
+  await assert.rejects(policy.run(policy.plan({ tier: 'pro', message: 'Explain the solar system briefly.' }), request));
+  assert.ok(openrouter.calls.length <= 2, 'a shared paid 429 stops after two distinct models');
+});

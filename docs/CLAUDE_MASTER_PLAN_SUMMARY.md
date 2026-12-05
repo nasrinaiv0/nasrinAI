@@ -274,3 +274,22 @@ Changes in this follow-up:
 - Reliability: stable source IDs, idempotent upserts, durable event delivery where feasible, bounded retries, failed-event visibility, controlled replay, and reconciliation.
 - Phases: audit; secure workbook foundation; spreadsheet workflows; event capture/recovery; AI tools/reports; production verification.
 - Status: requirements documented. Application code, migrations, feature tests, CI result, deployment, and production behavior are not verified by this change. Do not claim the feature is live. Implementation must start with Phase 0 audit and record exact evidence and remaining gaps.
+
+
+## Unified User Dashboard & AI Workforce architecture — 2026-10-30
+
+**Status: Architecture documented; implementation not started/verified by this documentation change.** Target document: [unified-user-dashboard-ai-workforce.md](architecture/unified-user-dashboard-ai-workforce.md).
+
+- Scope: `dashboard.nasrinai.com`, user workspaces for NasrinAI, MOVO, NasrinAI Connect, NasrinAI Code, NasrinAI Studio, NasrinAI Cloud, NasrinAI Receptionist, NasrinAI Client Connect, Library, Projects, AI Workforce Builder, and CRM & Business Operations.
+- Architecture decision: use a shared experience shell, control plane (identity/authorization, entitlements, projects, versioned agent/workflow configuration, integrations, budgets), and execution/data plane (existing orchestrator, tool broker, bounded workflow workers, CRM service, usage/billing, observability). Reuse current Node.js/Vercel, Supabase, auth, orchestrator, and metering where verified; no framework rewrite or duplicate foundational services by default.
+- AI professions are versioned configurations, not separate foundation models or privileged identities. Tool calls are authorized server-side. Lifecycle: draft → validate → test → review → stage → approve → deploy → monitor/rollback.
+- CRM uses a metadata-driven grid and shared record service, not a hardcoded schema per profession. Required Attention must be based on real events/rules and deduplicate alerts.
+- Recruitment example covers approved-source research, source provenance, job-related evidence, deduplication, recruiter review, and constrained outreach; no access-control bypass or automated final hiring decisions.
+- Safety gates: tenant/project isolation, RLS/grants review, API key hashing/revocation/scopes, sandboxed code, bounded async jobs, idempotent side effects and billing, server-enforced quotas, preview isolation, approval for consequential actions, privacy/retention controls, sanitized audit logs.
+- Implementation phases: repository/schema audit; dashboard foundation; projects/configuration registry; AI Workforce Builder; workflow runtime + CRM; product/API integrations; usage/billing; production readiness.
+- Naming risk to resolve during audit: existing docs distinguish NasrinAI Connect (website/widget integrations) from NCC/Nasrin Client Connect (CRM/client management/automation). Do not silently rename or merge these products.
+- Validation: documentation-only change. No code, migrations, production configuration, tests, deployment, or feature completion verified by this change. Audit repository contracts and existing schema before implementation.
+
+## Historical audit ledger
+
+The [master change ledger](engineering/MASTER_CHANGE_LEDGER.md) preserves the dated October 30 monitoring and release evidence.

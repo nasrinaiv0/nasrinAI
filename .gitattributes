@@ -1,0 +1,8 @@
+# Stable deployment and test artifacts generated from TypeScript.
+server.js linguist-generated=true
+api/**/*.js linguist-generated=true
+public/**/*.js linguist-generated=true
+scripts/**/*.js linguist-generated=true
+scripts/**/*.mjs linguist-generated=true
+src/**/*.js linguist-generated=true
+test/**/*.js linguist-generated=true

@@ -25,7 +25,7 @@ function tinyArchive() {
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 1)]);
 const WEBM = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(300, 2)]);
 
-function setup(overrides = {}, { recordFails = false } = {}) {
+function setup(overrides = {}, { recordFails = false, patchFails = false } = {}) {
   const events = [];
   const saved = { images: [], videos: [] };
   const appSandbox = {
@@ -36,6 +36,7 @@ function setup(overrides = {}, { recordFails = false } = {}) {
     async runCommand({ cmd, args = [], cwd }) {
       events.push(['app-run', cmd, args, cwd]);
       if (cmd === 'test') return { exitCode: 1, stdout: async () => '', stderr: async () => '' };
+      if (cmd === 'git') return { exitCode: patchFails ? 1 : 0, stdout: async () => '', stderr: async () => '' };
       if (cmd === 'npm' || cmd === 'tar' || cmd === 'mkdir' || cmd === 'node') return { exitCode: 0, stdout: async () => 'ok', stderr: async () => '' };
       throw Error('unexpected app command: ' + cmd);
     }
@@ -73,6 +74,7 @@ function setup(overrides = {}, { recordFails = false } = {}) {
       if (args[0] === 'record' && recordFails) throw Error('ffmpeg not found');
       if (args[0] === 'get') return { json: { data: { title: 'Demo app' } } };
       if (args[0] === 'snapshot') return { stdout: 'button "Save"' };
+      if (args[0] === 'eval') return { json: { data: { result: { width: 768, height: 1024, overflow_px: 20, reduced_motion: true, dark_mode: true } } } };
       return { stdout: '' };
     },
     ...overrides
@@ -82,6 +84,7 @@ function setup(overrides = {}, { recordFails = false } = {}) {
 
 const user = { tenantId: 'tenant-1', actor: { type: 'user', id: 'user-1' }, conversationId: '33333333-3333-4333-8333-333333333333' };
 const input = { repo: 'owner/repo', test_command: 'npm test', start_command: 'npm run dev -- --host 0.0.0.0 --port 3000' };
+const patch = 'diff --git a/file.txt b/file.txt\n--- a/file.txt\n+++ b/file.txt\n@@ -1 +1 @@\n-x\n+y\n';
 
 test('browser runner rejects malformed arguments before creating sandboxes', async () => {
   let created = false;
@@ -97,11 +100,47 @@ test('without a prepared browser snapshot it refuses at once and runs nothing', 
   assert.equal(result.error, 'browser_not_set_up');
 });
 
+test('browser uses the edited workspace ref and patch before rendering a tablet route', async () => {
+  const { runner, events } = setup({
+    workspaceSnapshot: async () => ({ ref: 'feature/design', files: [{ path: 'public/styles.css', content: 'body{margin:0}' }] }),
+    downloadArchive: async (_token, _repo, ref) => { assert.equal(ref, 'feature/design'); return tinyArchive(); }
+  });
+  const result = await runner.run({ ...input, patch, path: '/settings', viewport: 'tablet', theme: 'dark', reduced_motion: true, record_video: false }, user);
+  assert.equal(result.ok, true);
+  assert.equal(result.ref, 'feature/design');
+  assert.equal(result.workspace_files, 1);
+  assert.equal(result.patch_applied, true);
+  assert.deepEqual(result.browser.layout, { width: 768, height: 1024, overflow_px: 20, reduced_motion: true, dark_mode: true });
+  assert.equal(result.browser.profile_verified, true);
+  const edited = events.findIndex(([kind, file]) => kind === 'write' && file.endsWith('/public/styles.css'));
+  const applied = events.findIndex(([kind, cmd, args]) => kind === 'app-run' && cmd === 'git' && args[0] === 'apply' && args[1] !== '--check');
+  const tested = events.findIndex(([kind, cmd]) => kind === 'app-run' && cmd === 'npm');
+  assert.ok(edited >= 0 && applied > edited && tested > applied);
+  const browser = events.filter(([kind]) => kind === 'browser').map(([, args]) => args.join(' '));
+  assert.deepEqual(browser.slice(0, 3), ['set viewport 768 1024', 'set media dark reduced-motion', 'open https://preview-example.vercel.run/settings']);
+});
+
+test('browser runner never renders an unauthorized path, wrong ref, or failed patch', async () => {
+  const { runner, events } = setup({
+    workspaceSnapshot: async () => ({ ref: 'feature/design', files: [{ path: 'style.css', content: 'body{}' }] })
+  }, { patchFails: true });
+  for (const path of ['//outside.example', '/..', '/%2Foutside.example', '/\\outside.example']) {
+    assert.equal((await runner.run({ ...input, path }, user)).error, 'invalid_arguments');
+  }
+  assert.equal((await runner.run({ ...input, ref: 'main' }, user)).error, 'workspace_ref_mismatch');
+  assert.equal((await runner.run({ ...input, patch: patch.replaceAll('file.txt', '.env') }, user)).error, 'invalid_patch');
+  assert.equal(events.length, 0);
+  assert.equal((await runner.run({ ...input, patch }, user)).error, 'patch_rejected');
+  assert.ok(!events.some(([kind, cmd]) => kind === 'browser' || (kind === 'app-run' && cmd === 'npm')));
+  assert.ok(events.some(([kind]) => kind === 'stop-app'));
+});
+
 test('renders, tests, records and screenshots; saves both for the person in this chat', async () => {
   const { runner, events, saved } = setup();
   const result = await runner.run({ ...input, viewport: 'phone' }, user);
   assert.equal(result.ok, true);
   assert.equal(result.browser.title, 'Demo app');
+  assert.equal(result.browser.profile_verified, false);
   assert.match(result.browser.snapshot, /Save/);
   assert.deepEqual(result.media, [{ type: 'image', id: '11111111-1111-4111-8111-111111111111' }, { type: 'video', id: '22222222-2222-4222-8222-222222222222' }]);
   assert.ok(JSON.stringify(result).length < 8192, 'only small text goes back to the model');
@@ -112,6 +151,23 @@ test('renders, tests, records and screenshots; saves both for the person in this
   assert.ok(events.some((e) => e[0] === 'browser' && e[1][0] === 'record' && e[1][1] === 'start'));
   assert.ok(events.some((e) => e[0] === 'network' && e[1].length === 0), 'network closed before tests');
   assert.ok(events.some((e) => e[0] === 'stop-app') && events.some((e) => e[0] === 'stop-browser'));
+});
+
+test('browser verification renders the edited workspace on its own ref', async () => {
+  const { runner, events } = setup({
+    workspaceSnapshot: async () => ({ ref: 'work-ref', files: [{ path: 'app/page.tsx', content: 'export default function Page() {}' }] }),
+    downloadArchive: async (_token, _repo, ref) => {
+      assert.equal(ref, 'work-ref');
+      return tinyArchive();
+    }
+  });
+  const result = await runner.run(input, user);
+  assert.equal(result.ok, true);
+  assert.equal(result.workspace_files, 1);
+  const overlay = events.findIndex(e => e[0] === 'write' && e[1].endsWith('/app/page.tsx'));
+  const tests = events.findIndex(e => e[0] === 'app-run' && e[1] === 'npm');
+  assert.ok(overlay >= 0 && overlay < tests);
+  assert.equal((await runner.run({ ...input, ref: 'other-ref' }, user)).error, 'workspace_ref_mismatch');
 });
 
 test('a recording that cannot be made is skipped; the screenshot still comes', async () => {
@@ -160,7 +216,7 @@ test('only tools marked media may put pictures and videos under the reply; the c
   assert.deepEqual(reg.mediaOf('shows', out), [{ type: 'image', id: '11111111-1111-4111-8111-111111111111' }]);
   assert.deepEqual(reg.mediaOf('plain', await reg.run(caller, 'plain', '{}')), []);
   const chat = await readFile(new URL('../src/chat.js', import.meta.url), 'utf8');
-  assert.match(chat, /reg\.run\(caller, c\.name, c\.arguments, \{ conversationId: conv\.id, deadline: requestStartedAt \+ TURN_TIME_LIMIT_MS \}\)/);
+  assert.match(chat, /reg\.run\(caller, c\.name, c\.arguments, \{ conversationId: conv\.id, deadline: requestStartedAt \+ TURN_TIME_LIMIT_MS, signal: opts\.signal \}\)/);
   const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.match(app, /fetch\('\/v1\/recordings\/' \+ encodeURIComponent\(videoId\)/);
 });

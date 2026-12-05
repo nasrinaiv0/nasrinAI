@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ProviderError } from '../ai/provider.js';
+import { OPENROUTER_NO_TRAINING } from '../ai/openrouter.js';
 
 // Web research through OpenRouter's Responses API server-side web-search tool.
 // Citations are taken from provider annotations; arbitrary model-authored URLs are
@@ -112,6 +113,7 @@ export function createWebSearch({ apiKey, model, googleSearch = null, fetchImpl 
           headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
           body: JSON.stringify({
             model: searchModel,
+            provider: OPENROUTER_NO_TRAINING,
             tools: [{ type: 'openrouter:web_search', parameters: { engine: 'auto', max_results: 10, max_total_results: deepResearch ? 20 : 10, search_context_size: searchContextSize } }],
             include: ['web_search_call.action.sources'],
             instructions: String(system || '') + '\n\nWeb research quality requirements:\n' + researchInstructions,
@@ -119,7 +121,7 @@ export function createWebSearch({ apiKey, model, googleSearch = null, fetchImpl 
             max_output_tokens: maxTokens,
             ...(onText ? { stream: true } : {})
           }),
-          signal: AbortSignal.timeout(timeoutMs)
+          signal: AbortSignal.timeout(timeoutMs), redirect: 'error'
         });
       } catch (err) {
         emitTelemetry({

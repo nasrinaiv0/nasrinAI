@@ -3,6 +3,7 @@
 
 import { parseKey as parseConnectorKey } from './connectors/secret.js';
 import { FREE_LLM_CATALOG } from './ai/free-provider-catalog.js';
+import { readCodingEvidence } from './ai/frontier-shadow.js';
 import { isIP } from 'node:net';
 
 export class ConfigError extends Error {}
@@ -318,9 +319,8 @@ export function loadConfig(env = process.env) {
     ...(has('gemini') ? [{ provider: 'gemini', model: 'gemini-3.1-flash-lite', effort: null }] : []),
     ...(has('openai') ? [{ provider: 'openai', model: 'gpt-4o-mini', effort: null }] : [])
   ].map((s) => Object.freeze(s)));
-  // Guest/free Quick prefers explicitly free OpenRouter models, then separately configured
-  // free-provider allowlists, and keeps GPT-6 Luna as the final emergency fallback.
-  // Never use openrouter/free, which does not guarantee a model family.
+  // Keep configured free models available alongside live catalog discovery.
+  // Exact IDs let the policy track availability and limits for each model.
   const nemotronDefaults = has('openrouter') ? [
     // Keep Guest/Quick Free on the configured NasrinAI chat-capable free catalog.
     'openrouter:nvidia/nemotron-3.5-lightning:free',
@@ -331,9 +331,8 @@ export function loadConfig(env = process.env) {
     'openrouter:google/gemma-4-26b-a4b-it:free',
     'openrouter:google/gemma-4-31b-it:free'
   ] : [];
-  // Operators may add any OpenRouter model currently marked explicitly free
-  // in the provider catalog without code changes. Ignore non-free IDs so this
-  // configuration cannot turn Guest/Quick into a paid route.
+  // Operators can add explicitly free IDs to their configured route order.
+  // The runtime still verifies extra IDs against OpenRouter's live catalog.
   const configuredOpenRouterFreeModels = has('openrouter')
     ? String(env.OPENROUTER_FREE_MODELS || '')
       .split(/[;,\n]/)
@@ -389,7 +388,7 @@ export function loadConfig(env = process.env) {
     // In auto mode, intent classification always checks OpenRouter's
     // level-appropriate model first, even when ROUTE_LEVEL_n is customized.
     // In auto mode, put the configured OpenRouter tier model first for intent
-    // scanning. Quick/guest policy filters this to the Nemotron allowlist later.
+    // scanning. Quick/guest policy applies free model eligibility later.
     const openRouterFirst = aiProvider === 'openrouter' && has('openrouter')
       ? [Object.freeze({ provider: 'openrouter', model: n === 1 ? tiers.nasrinai.model : n === 2 ? tiers.pro.model : n === 3 ? tiers.max.model : tiers.ultra.model, effort: null })]
       : [];
@@ -472,6 +471,7 @@ export function loadConfig(env = process.env) {
   const routing = Object.freeze({
     mode: routingMode,
     budget,
+    codingEvidence: readCodingEvidence(env.FRONTIER_CODING_EVIDENCE),
     quickNemotronOnly: has('openrouter'),
     // Cost-optimized coding pipeline is opt-in and remains OFF until Preview validation.
     costOptimizedCodingEnabled: String(env.CODING_PIPELINE_ENABLED ?? 'false').trim().toLowerCase() === 'true',
@@ -581,18 +581,23 @@ export function loadConfig(env = process.env) {
     warnings.push(`${name}: use true or false. It is off until this is fixed.`);
     return false;
   };
-  const pythonReader = (() => {
-    if (!softFlag('PY_LINK_READER', env.PY_LINK_READER, 'false')) return null;
+  // Python AI functions (ADR-005, docs/python-ai.md): each area has its own opt-in flag and shares
+  // PY_AI_URL (the reader's address; the others sit beside it under /api/py/) and PY_AI_SECRET.
+  const pythonFunction = (flag, what, path) => {
+    if (!softFlag(flag, env[flag], 'false')) return null;
     const secret = String(env.PY_AI_SECRET || '').trim();
     let url = '';
     try {
       const u = new URL(String(env.PY_AI_URL || '').trim());
-      if (u.protocol === 'https:' && !u.username && !u.password) url = u.href;
+      if (u.protocol === 'https:' && !u.username && !u.password) url = path ? new URL(path, u).href : u.href;
     } catch {}
-    if (!url) { warnings.push('PY_AI_URL: use the https address of the Python reader, for example https://nasrinai.com/api/py/read_link. The Python reader is off.'); return null; }
-    if (secret.length < 32) { warnings.push('PY_AI_SECRET: at least 32 characters (openssl rand -hex 32). The Python reader is off.'); return null; }
+    if (!url) { warnings.push(`PY_AI_URL: use the https address of the Python reader, for example https://nasrinai.com/api/py/read_link. The Python ${what} is off.`); return null; }
+    if (secret.length < 32) { warnings.push(`PY_AI_SECRET: at least 32 characters (openssl rand -hex 32). The Python ${what} is off.`); return null; }
     return Object.freeze({ url, secret });
-  })();
+  };
+  const pythonReader = pythonFunction('PY_LINK_READER', 'reader', '');
+  const pythonCite = pythonFunction('PY_CITE', 'citation lookup', 'cite');
+  const pythonPagePreviews = pythonFunction('PY_PAGE_PREVIEWS', 'page preview reader', '');
   // A bad optional limit falls back to its default with a warning instead of
   // taking the whole site down.
   const softInt = (name, value, fallback, min, max) => {
@@ -980,7 +985,7 @@ export function loadConfig(env = process.env) {
     // must accept the current Terms before using the service.
     legal: Object.freeze({
       terms: String(env.LEGAL_TERMS_VERSION || '2026-10-13').trim().slice(0, 40),
-      privacy: String(env.LEGAL_PRIVACY_VERSION || '2026-10-30').trim().slice(0, 40),
+      privacy: String(env.LEGAL_PRIVACY_VERSION || '2026-12-05').trim().slice(0, 40),
       requireTerms: String(env.LEGAL_REQUIRE_TERMS ?? 'true').toLowerCase() !== 'false'
     }),
     // Pictures (Phase 4.2): Gemini image model, one image per request.
@@ -1013,7 +1018,10 @@ export function loadConfig(env = process.env) {
       googleApiKey: String(env.WEB_GOOGLE_API_KEY || '').trim(),
       googleEngineId: String(env.WEB_GOOGLE_CX || '').trim(),
       // Optional Python link reader (ADR-005). Off unless all three are set.
-      python: pythonReader
+      python: pythonReader,
+      // Optional Python citation lookup (PY_CITE); src/web/cite.js stays the fallback.
+      pythonCite,
+      pythonPagePreviews
     }),
     weather: Object.freeze({ googleApiKey: String(env.GOOGLE_WEATHER_API_KEY || env.GOOGLE_MAPS_PLATFORM_API_KEY || env.GOOGLE_MAPS_API_KEY || '').trim() }),
     maps: Object.freeze({ serverApiKey: String(env.GOOGLE_MAPS_SERVER_API_KEY || env.GOOGLE_MAPS_PLATFORM_API_KEY || env.GOOGLE_MAPS_API_KEY || '').trim(), browserApiKey: String(env.GOOGLE_MAPS_BROWSER_API_KEY || '').trim() }),
@@ -1038,11 +1046,6 @@ export function loadConfig(env = process.env) {
       provider: aiProvider,
       openaiApiKey: String(env.OPENAI_API_KEY || ''),
       openrouterApiKey: String(env.OPENROUTER_API_KEY || ''),
-      // OpenRouter data policy for chat: allow (default) or deny. Private requests always use deny.
-      openrouterDataCollection: (() => {
-        const v = String(env.OPENROUTER_DATA_COLLECTION ?? '').trim().toLowerCase();
-        return v === '' || v === 'allow' ? 'allow' : 'deny';
-      })(),
       // The OpenAI provider's default model (usage records, health check).
       openaiModel: tiers.nasrinai.provider === 'openai' ? tiers.nasrinai.model : (fallback ? fallback.model : 'gpt-4o-mini'),
       // MOVO server-to-server chat: direct OpenAI first, then GPT-6 Luna through

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { PAGE_CSP } from './headers.js';
+import { ARTIFACT_CSP, PAGE_CSP } from './headers.js';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -40,6 +40,13 @@ export function createStatic(rootDir) {
 
     res.statusCode = status;
     res.setHeader('Content-Type', type);
+    // The artifact frame may be framed by NasrinAI only, with its own isolated policy (docs/artifacts.md).
+    const artifactFrame = rel.startsWith('/artifact/');
+    const pageCsp = artifactFrame ? ARTIFACT_CSP : PAGE_CSP;
+    if (artifactFrame) {
+      res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+      res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+    }
     res.setHeader('Content-Length', data.length);
     // The page, its script, styles and manifest are checked on every load
     // (cheap with the ETag): a phone must never pair a new page with an old
@@ -49,14 +56,14 @@ export function createStatic(rootDir) {
     res.setHeader('ETag', etag);
     res.setHeader('Cache-Control', fresh ? 'no-cache' : 'public, max-age=3600');
     if (status === 200 && fresh && req.headers['if-none-match'] === etag) {
-      if (type.startsWith('text/html')) res.setHeader('Content-Security-Policy', PAGE_CSP);
+      if (type.startsWith('text/html')) res.setHeader('Content-Security-Policy', pageCsp);
       res.statusCode = 304;
       res.removeHeader('Content-Length');
       res.removeHeader('Content-Type');
       res.end();
       return true;
     }
-    if (type.startsWith('text/html')) res.setHeader('Content-Security-Policy', PAGE_CSP);
+    if (type.startsWith('text/html')) res.setHeader('Content-Security-Policy', pageCsp);
     res.end(req.method === 'HEAD' ? undefined : data);
     return true;
   };
