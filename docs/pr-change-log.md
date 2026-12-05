@@ -1,3 +1,14 @@
+## Audit and harden the Python OpenRouter search draft — 2026-12-05
+
+- Bring the OpenRouter draft up to main. Use one deadline for the optional Python transport and the direct retry after a pre-dispatch refusal. Route invalid JSON success responses through the existing failure handling and keep the provider request ID in error telemetry. Check the Node and Python provider requests against the same fixture.
+- Node 22 reported 1,398 passes and one skip. The 42 Python AI tests, browser build, generated asset validation, and JavaScript syntax checks passed. The transport stays off by default. A live, non-streamed search in Preview is pending. No dependency, database, public API, or retention changes.
+
+## Python transport for OpenRouter web search — 2026-12-05
+
+- Add an authenticated, opt-in Python transport for non-streaming OpenRouter searches. Keep model selection, citation handling, telemetry and streaming in Node.
+- Keep provider credentials in server configuration and avoid replaying an OpenRouter request after an ambiguous dispatch failure. No new storage or dependencies. Roll back with `PY_OPENROUTER_SEARCH=false`.
+- Add JavaScript and Python regression tests for routing, payloads, response limits, citations and duplicate-request prevention.
+
 ## Agentic Intelligence 2.0: stop queued tool execution — 2026-12-05
 
 - Scope: `src/chat.js`, `src/tools/registry.js`, `test/tool-cancellation.test.js`, `test/browser-runner.test.js`. A cancelled turn could still dispatch tools after model completion or between validation and invocation. Pass the server-owned abort signal into the tool registry, check it before validation and immediately before dispatch, and stop further tool rounds and confirmation creation when cancelled. Already-started external operations cannot be assumed rolled back; no new permissions, automatic write authorization or retry semantics are introduced.

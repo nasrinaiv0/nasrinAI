@@ -29,6 +29,8 @@ available and falls back to Exa otherwise. Set the server-side
 `OPENROUTER_API_KEY` is reused, so no Google Custom Search key or engine ID is
 required.
 
+Non-streaming OpenRouter search can use the opt-in [Python transport](python-ai.md#phase-2--openrouter-json-web-search).
+
 Search results and URL-citation annotations are parsed server-side. Only HTTP(S)
 URLs from provider citations (or URLs the user supplied) may remain clickable in
 the answer; guessed model-authored URLs are removed. Google candidate results
