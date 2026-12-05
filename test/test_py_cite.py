@@ -177,11 +177,19 @@ class Handler(unittest.TestCase):
         import threading
         import urllib.request
         from http.server import HTTPServer
-        from nasrinai_ai.endpoint import make_handler
+        from http.server import BaseHTTPRequestHandler
+        from nasrinai_ai.endpoint import serve
 
         def boom(*_args):
             raise RuntimeError('secret detail')
-        server = HTTPServer(('127.0.0.1', 0), make_handler(boom))
+
+        class Boom(BaseHTTPRequestHandler):
+            def do_POST(self):  # noqa: N802
+                serve(self, boom)
+
+            def log_message(self, *_args):
+                pass
+        server = HTTPServer(('127.0.0.1', 0), Boom)
         threading.Thread(target=server.handle_request, daemon=True).start()
         request = urllib.request.Request(f'http://127.0.0.1:{server.server_port}/', data=b'{}', method='POST')
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -192,6 +200,21 @@ class Handler(unittest.TestCase):
         body = caught.exception.read().decode()
         self.assertEqual(json.loads(body), {'error': 'internal'})
         self.assertEqual(caught.exception.headers['Cache-Control'], 'no-store')
+
+
+class VercelEntrypoint(unittest.TestCase):
+    def test_every_function_defines_a_top_level_handler_class(self):
+        # Vercel skips a Python file whose `handler` is not a literal top-level class (production 404, 2026-12-04).
+        import ast
+        folder = os.path.join(os.path.dirname(__file__), '..', 'api', 'py')
+        files = sorted(f for f in os.listdir(folder) if f.endswith('.py'))
+        self.assertEqual(files, ['cite.py', 'read_link.py'])
+        for name in files:
+            with self.subTest(file=name), open(os.path.join(folder, name), encoding='utf-8') as fh:
+                tree = ast.parse(fh.read())
+                classes = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'handler']
+                self.assertEqual(len(classes), 1)
+                self.assertEqual([ast.unparse(b) for b in classes[0].bases], ['BaseHTTPRequestHandler'])
 
 
 if __name__ == '__main__':
