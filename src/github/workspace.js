@@ -106,6 +106,18 @@ export function createCodeWorkspace({ fetchFile, defaultBranch, onFinish = null,
     if (size(s) > MAX_TOTAL_BYTES) throw new GithubError('invalid', 'These changes are larger than 500 KB in all.');
   }
 
+  // Workspace contents and their repository ref for the isolated runners.
+  async function snapshot(ctx, token, repo) {
+    const s = stateFor(ctx);
+    if ((!s.repo && !s.seeds.length) || (s.repo && s.repo.toLowerCase() !== String(repo || '').toLowerCase())) {
+      return { ref: null, files: [] };
+    }
+    await useRepo(s, token, repo, '');
+    const files = [...s.files].filter(([, f]) => f.content !== f.base || f.whole)
+      .map(([path, f]) => ({ path, content: f.content }));
+    return { ref: s.ref, files };
+  }
+
   return {
     // Turn start: remember changes from the last reply that carried them.
     begin(ctx, history = []) {
@@ -196,13 +208,9 @@ export function createCodeWorkspace({ fetchFile, defaultBranch, onFinish = null,
       return f ? f.base : null;
     },
 
-    // Final file contents for the runner ([{ path, content }]), or [].
+    snapshot,
     async files(ctx, token, repo) {
-      const s = stateFor(ctx);
-      if (!s.repo && !s.seeds.length) return [];
-      if (s.repo && s.repo.toLowerCase() !== String(repo || '').toLowerCase()) return [];
-      await useRepo(s, token, repo, '');
-      return changed(s).map((f) => ({ path: [...s.files.entries()].find(([, v]) => v === f)[0], content: f.content }));
+      return (await snapshot(ctx, token, repo)).files;
     },
 
     // Turn end: when this turn changed code, the whole change set is attached

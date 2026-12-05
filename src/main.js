@@ -175,7 +175,8 @@ export function buildApp({ config, logger }) {
   // Shared USD ledger for model calls (AI_BUDGET_* in Vercel; migration 025).
   const reasoningBudget = createBudget({ store, config: effective, logger });
   const policy = provider && config.ai.routing.mode === 'smart'
-    ? createPolicy({ config: effective, provider, budget: reasoningBudget, logger })
+    ? createPolicy({ config: effective, provider, budget: reasoningBudget, logger,
+      codingEvidence: config.ai.routing.codingEvidence })
     : null;
   const googleWebSearch = config.web.googleApiKey && config.web.googleEngineId
     ? createGoogleWebSearch({ apiKey: config.web.googleApiKey, engineId: config.web.googleEngineId })

@@ -3,6 +3,7 @@
 
 import { parseKey as parseConnectorKey } from './connectors/secret.js';
 import { FREE_LLM_CATALOG } from './ai/free-provider-catalog.js';
+import { readCodingEvidence } from './ai/frontier-shadow.js';
 import { isIP } from 'node:net';
 
 export class ConfigError extends Error {}
@@ -470,6 +471,7 @@ export function loadConfig(env = process.env) {
   const routing = Object.freeze({
     mode: routingMode,
     budget,
+    codingEvidence: readCodingEvidence(env.FRONTIER_CODING_EVIDENCE),
     quickNemotronOnly: has('openrouter'),
     // Cost-optimized coding pipeline is opt-in and remains OFF until Preview validation.
     costOptimizedCodingEnabled: String(env.CODING_PIPELINE_ENABLED ?? 'false').trim().toLowerCase() === 'true',
