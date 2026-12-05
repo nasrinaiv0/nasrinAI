@@ -185,3 +185,25 @@ test('library: in the data export, and gone with the account', async () => {
     assert.deepEqual(await built.store.listLibraryFiles({ tenantId: PLATFORM_TENANT_ID, userId: 'user-1' }), []);
   } finally { await close(); }
 });
+
+
+test('artifact snapshot persistence reuses owner-scoped Library and keeps exact source versions', async () => {
+  const built = buildTestApp({ verifyUser: async t => t===USER_TOKEN?{id:'user-1'}:t===OTHER?{id:'user-2'}:null });
+  const {url,close}=await serve(built.app);
+  try {
+    const text=JSON.stringify({nasrin_artifact:1,kind:'html',versions:['<p>draft</p>','<script>console.log(1)</script>'],active:1});
+    const add=await send(url,'/v1/library','POST',USER_TOKEN,{title:'artifact-html-fixture.json',text});
+    assert.equal(add.status,201);
+    const {id}=await add.json();
+    const own=await send(url,'/v1/library/'+id,'GET',USER_TOKEN);
+    assert.equal(own.status,200);
+    assert.equal((await own.json()).text,text);
+    assert.equal((await send(url,'/v1/library/'+id,'GET',OTHER)).status,404);
+    assert.equal((await send(url,'/v1/library/'+id,'DELETE',OTHER)).status,404);
+    assert.equal((await (await send(url,'/v1/library','GET',OTHER)).json()).files.length,0);
+    const guest=await guestToken(url);
+    assert.equal((await send(url,'/v1/library','POST',guest,{title:'artifact-html-fixture.json',text})).status,403);
+    assert.equal((await send(url,'/v1/library/'+id,'DELETE',USER_TOKEN)).status,200);
+    assert.equal((await send(url,'/v1/library/'+id,'GET',USER_TOKEN)).status,404);
+  } finally { await close(); }
+});

@@ -1,3 +1,11 @@
+## Universal artifact workspace — persistence and file generation — 2026-12-05
+
+- Continue draft PR #759 from ede0bb0e3dcd7198896f0ed4b1cbdbc7e9abc23d. Reuse owner-scoped Library to save/reopen immutable JSON source-version snapshots explicitly (12 versions; 200,000-character total). Project snapshot saves fail closed until atomic linking; no migration or binary object storage.
+- Add dependency-free real PDF/DOCX/XLSX/PPTX and notebook export, bounded workbook/slide previews, validated PNG/JPEG image previews, explicit one-shot notebook Python execution, expanded split-pane layout, account-pinned writes/runs and stale-response handling. PDF ASCII only; spreadsheets use literal string cells; React and Mermaid remain source-only.
+- Replace active HTML/SVG chat-frame execution with signed-in static JPEG renderer using existing prepared browser snapshot, deny-all network, 45-second disposable lifetime and per-owner rate/size bounds. No legacy HTML fallback. Existing JS worker/Python sandbox retained; actual snapshot renderer acceptance is still required.
+- Update privacy notice/version 2026-12-05 and artifact documentation. No new runtime dependency, production write, configuration change, migration, publication or merge.
+- Observed isolated Vercel sandbox results: browser TypeScript build and git diff --check passed; focused artifact/renderer/reply/Library/legal tests 45/45 passed including independent OfficeParser roundtrips for all four formats, image CRC checks, owner isolation, mock network-denied renderer contract and cleanup. Chromium process closed during first component interaction attempt; full app browser acceptance and real configured snapshot run are pending. See docs/artifacts.md for limits and independent Claude review gates. Rollback: revert continuation commit.
+
 ## Universal artifact workspace increment — 2026-12-05
 
 - Base: 6a55286074c4ba9bcad3742dee94d9cdca38e398. Extend existing in-chat artifact panel rather than duplicate it. Central frozen registry, passive source formats, JSON validation, bounded session versions, source editing/export, explicit re-run, responsive controls, stale-response and frame cleanup; reject inherited syntax-highlighter keys.

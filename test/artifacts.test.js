@@ -58,7 +58,10 @@ test('finished registered blocks get their capability-specific action; unfinishe
   for (const [alias, canonical] of Object.entries({ txt:'text', md:'markdown', json:'json', csv:'csv', yml:'yaml', xml:'xml', sql:'sql', ts:'typescript', tsx:'tsx', jsx:'jsx', css:'css', mmd:'mermaid' })) {
     assert.deepEqual(buttons('```' + alias + '\nexample\n```'), [['Open', canonical]]);
   }
-  for (const alias of ['constructor', '__proto__', 'toString', 'pdf', 'xlsx', 'bash']) {
+  for (const [alias, canonical] of Object.entries({pdf:'pdf',docx:'docx',xlsx:'xlsx',pptx:'pptx',ipynb:'ipynb',png:'png',jpg:'jpeg'})) {
+    assert.deepEqual(buttons('```' + alias + '\nexample\n```'), [['Open', canonical]]);
+  }
+  for (const alias of ['constructor', '__proto__', 'toString', 'zip', 'exe', 'bash']) {
     assert.deepEqual(buttons('```' + alias + '\nexample\n```'), []);
   }
   assert.deepEqual(buttons('```html\n\n```'), [], 'an empty block has nothing to preview');
@@ -72,10 +75,12 @@ test('the artifact frame is isolated: opaque-origin sandbox, own offline policy,
   assert.match(artifact, /frames\.get\(/, 'only messages from a frame this page opened are handled');
   assert.match(artifact, /RUN_LIMIT_MS = 10_000/);
   assert.match(frame, /e\.source !== parent/);
+  assert.match(frame, /m\.kind !== 'js'/);
+  assert.doesNotMatch(frame, /renderHtml|DOMParser/);
   assert.match(frame, /new Worker\(url\)/, 'plain JavaScript runs in a worker so a loop cannot freeze the chat');
   assert.doesNotMatch(frame, /\bsrc=|href=|https?:\/\//, 'the frame loads nothing from anywhere');
   assert.match(app, /window\.NasrinArtifact\?\.open\(/);
-  assert.match(app, /api\('\/v1\/code\/run'/);
+  assert.match(app, /request\('\/v1\/code\/run'/);
   assert.match(index, /<script src="\/artifact\.js" defer><\/script>/);
 });
 

@@ -17,6 +17,7 @@ import { createNotices, WHENS } from './notices.js';
 import { COMMUNITY_LEARNING_CONSENT_VERSION } from './knowledge/community-learning.js';
 import { PROGRAMMING_DOC_SOURCES } from './knowledge/programming-sources.js';
 import { commandMenu } from './skill-commands.js';
+import { createArtifactRenderer } from './artifact-renderer.js';
 
 const IMPROVEMENT_CONSENT_VERSION = COMMUNITY_LEARNING_CONSENT_VERSION;
 
@@ -78,7 +79,7 @@ function cleanVideoStudioDocument(raw) {
   return document;
 }
 
-export function buildRoutes({ config, gateway, store = null, limiter, usageLog = null, conversations, chat, provider = null, models, voice = null, realtime = null, geminiRealtime = null, auth = null, plans = null, payments = null, images = null, videos = null, legal = null, connectors = null, confirmations = null, facebook = null, hooks = [], knowledge = null, memory = null, settings = null, notices = null, library = null, projects = null, ncc = null, storage = null, uploads = null, videoStudioAssets = null, research = null, crawler = null, crawlerKnowledgeIndexer = null, cite = null, codeRunner = null, siteIcons = null, pagePreviews = null, youtubeSearch = null, imageSearch = null, connect = null, integrations = null, transcription = null, openRouterClient = null, pdfOcr = null, elevenlabs = null, videoStudioExporter = null, videoStudioRenderWorker = null, budget = null, logger = null, now = () => Date.now() }) {
+export function buildRoutes({ config, gateway, store = null, limiter, usageLog = null, conversations, chat, provider = null, models, voice = null, realtime = null, geminiRealtime = null, auth = null, plans = null, payments = null, images = null, videos = null, legal = null, connectors = null, confirmations = null, facebook = null, hooks = [], knowledge = null, memory = null, settings = null, notices = null, library = null, projects = null, ncc = null, storage = null, uploads = null, videoStudioAssets = null, research = null, crawler = null, crawlerKnowledgeIndexer = null, cite = null, codeRunner = null, artifactRenderer = null, siteIcons = null, pagePreviews = null, youtubeSearch = null, imageSearch = null, connect = null, integrations = null, transcription = null, openRouterClient = null, pdfOcr = null, elevenlabs = null, videoStudioExporter = null, videoStudioRenderWorker = null, budget = null, logger = null, now = () => Date.now() }) {
   // Is anything able to answer? The router checks an own model at most every
   // 30 seconds, however often the page asks.
   async function modelReady() {
@@ -88,6 +89,7 @@ export function buildRoutes({ config, gateway, store = null, limiter, usageLog =
 
   notices = notices || createNotices({ plans, store, config, now });
   const linkedin = createLinkedInIntegration({ config, logger });
+  artifactRenderer ||= createArtifactRenderer({ store, snapshotId: config.codingBrowser?.snapshotId || null, logger });
   // Files sent inside a request (base64) stay within this; larger ones are direct uploads.
   const inlineBytes = config.ai.attachments.maxInlineBytes ?? config.ai.attachments.maxTotalBytes;
   // Which moment the page asks about: ?when=open (default) or ?when=new_chat.
@@ -2533,6 +2535,17 @@ return { body: { sites: await connect.list(caller) } }; }
         }
         const result = await codeRunner.run({ language, code }, { tenantId: caller.tenantId, actor: caller.actor });
         return { body: { result } };
+      }
+    },
+    {
+      method: 'POST',
+      path: '/v1/artifacts/render',
+      scope: 'chat',
+      body: true,
+      maxBody: 128 * 1024,
+      handler: async ({ caller, body }) => {
+        if (caller.actor?.type !== 'user') throw new HttpError(403, 'sign_in_required', 'Sign in to render artifacts.');
+        return { body: { result: await artifactRenderer.render(caller, body) } };
       }
     },
     {

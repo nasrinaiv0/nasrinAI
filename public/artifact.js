@@ -1,9 +1,9 @@
 // @ts-check
-// Artifacts in the chat (docs/artifacts.md): live Preview of HTML/SVG and Run for
-// JavaScript in an isolated, offline frame (/artifact/frame.html, opened with
+// Artifacts in the chat (docs/artifacts.md): HTML/SVG use the remote static renderer;
+// JavaScript runs in an isolated, offline frame (/artifact/frame.html, opened with
 // sandbox="allow-scripts": an opaque origin with no access to this page, its
 // cookies, storage or API), and Run for Python through the server's isolated
-// sandbox (POST /v1/code/run, signed-in people only). Output is shown as text only.
+// sandbox (POST /v1/code/run, signed-in people only). Raster previews and local document exports use bounded codecs.
 (() => {
   'use strict';
 
@@ -73,11 +73,19 @@
    * Opens (or replaces) the artifact panel under a code block.
    * @param {{ block: HTMLElement, kind: Kind, code: string, runRemote?: RemoteRunner | null }} options
    */
-  function open({ block, kind, code, runRemote = null }) {
+  function open({ block, kind, code, runRemote = null, renderRemote = null, savedSnapshot = null, saveSnapshot = null, isCurrent = () => true, autoRun = true }) {
     const descriptor = /** @type {any} */ (window).NasrinFormat?.artifactKind(kind);
     if (!block || !descriptor || descriptor.kind !== kind || typeof code !== 'string') return;
-    const label = descriptor.label;
+    const label = descriptor.mode === 'frame' ? descriptor.label + ' · static' : descriptor.label;
     const limit = descriptor.mode === 'remote' ? 20_000 : MAX_CODE;
+    const codecs = /** @type {any} */ (window).NasrinArtifactFiles;
+    if (savedSnapshot) {
+      try {
+        savedSnapshot = codecs.readSnapshot(codecs.snapshot(savedSnapshot.kind, savedSnapshot.versions, savedSnapshot.active));
+        if (savedSnapshot.kind !== kind) return;
+        code = savedSnapshot.versions[savedSnapshot.active];
+      } catch (_) { return; }
+    }
     const existing = block.nextElementSibling;
     if (existing && existing.classList.contains('artifact')) { existing.querySelector('button')?.focus(); return; }
 
@@ -95,7 +103,11 @@
     const output = /** @type {HTMLOListElement} */ (el('ol', 'artifact-console'));
     output.setAttribute('aria-label', 'Output');
     output.hidden = true;
-    card.append(head, stage, output);
+    const panes = el('div', 'artifact-panes');
+    const preview = el('div', 'artifact-preview-pane');
+    preview.append(stage, output);
+    panes.append(preview);
+    card.append(head, panes);
     block.after(card);
 
     /** @type {HTMLIFrameElement | null} */
@@ -105,9 +117,11 @@
     const passive = descriptor.mode === 'text';
     let disposed = false;
     let remoteBusy = false;
+    let saveBusy = false;
+    let imageUrl = '';
     let generation = 0;
-    const versions = [code];
-    let activeVersion = 0;
+    const versions = savedSnapshot ? [...savedSnapshot.versions] : [code];
+    let activeVersion = savedSnapshot ? savedSnapshot.active : 0;
 
     /** @param {Line} line */
     const print = (line) => {
@@ -120,6 +134,7 @@
     const setStatus = (/** @type {string} */ text) => { status.textContent = text; };
     const stop = () => {
       clearTimeout(timer);
+      if (imageUrl) { URL.revokeObjectURL(imageUrl); imageUrl = ''; }
       if (frame) { if (frame.contentWindow) frames.delete(frame.contentWindow); frame.remove(); frame = null; }
     };
 
@@ -157,26 +172,54 @@
       });
     };
 
-    const runPython = async () => {
-      if (remoteBusy || disposed) return;
+    const runPython = async (source = code) => {
+      if (remoteBusy || disposed || !isCurrent()) return;
       output.replaceChildren();
-      if (code.length > limit) { setStatus('Too large'); return; }
+      if (typeof source !== 'string' || !source.trim() || source.length > 20000) { setStatus('Too large'); return; }
       if (!runRemote) { print({ level: 'error', text: 'Running Python is not available here.' }); return; }
       remoteBusy = true;
       const ticket = ++generation;
       setStatus('Running in a secure sandbox…');
       try {
-        const r = await runRemote('python', code);
-        if (disposed || ticket !== generation) return;
+        const r = await runRemote('python', source);
+        if (disposed || !isCurrent() || ticket !== generation) return;
         setStatus(r.ok ? 'Finished' : r.exit_code != null ? 'Exited with code ' + r.exit_code : '');
         if (r.stdout) for (const t of String(r.stdout).split('\n')) print({ level: 'log', text: t });
         if (r.stderr) for (const t of String(r.stderr).split('\n')) print({ level: 'error', text: t });
         if (r.message) print({ level: r.ok ? 'log' : 'warn', text: String(r.message) });
         if (!r.stdout && !r.stderr && !r.message) print({ level: 'log', text: '(no output)' });
       } catch (err) {
-        if (disposed || ticket !== generation) return;
+        if (disposed || !isCurrent() || ticket !== generation) return;
         setStatus('');
         print({ level: 'error', text: err instanceof Error ? err.message : 'The code could not run.' });
+      } finally { remoteBusy = false; }
+    };
+
+    const runVisual = async () => {
+      if (!renderRemote || !isCurrent()) { setStatus('Sign in to render an isolated preview'); return; }
+      if (remoteBusy || disposed) return;
+      stop();
+      stage.replaceChildren();
+      if (new TextEncoder().encode(code).length > 20000) { setStatus('Preview source exceeds 20,000 UTF-8 bytes'); return; }
+      remoteBusy = true;
+      const ticket = ++generation;
+      setStatus('Rendering in an isolated browser…');
+      try {
+        const result = await renderRemote(kind, code);
+        if (disposed || !isCurrent() || ticket !== generation) return;
+        if (result?.mime !== 'image/jpeg' || result.mode !== 'static' || typeof result.data !== 'string' || result.data.length > 466668) throw new Error('Invalid isolated preview');
+        const bytes = Uint8Array.from(atob(result.data), c => c.charCodeAt(0));
+        if (bytes.length < 4 || bytes[0] !== 255 || bytes[1] !== 216 || bytes.at(-2) !== 255 || bytes.at(-1) !== 217) throw new Error('Invalid isolated preview');
+        imageUrl = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+        const img = /** @type {HTMLImageElement} */ (el('img', 'artifact-raster'));
+        img.alt = 'Static isolated artifact preview';
+        const url = imageUrl;
+        img.addEventListener('error', () => { if (!disposed && imageUrl === url) { stop(); stage.replaceChildren(); setStatus('Isolated preview could not be decoded'); } });
+        img.src = url;
+        stage.replaceChildren(img);
+        setStatus('Static isolated preview');
+      } catch (err) {
+        if (!disposed && isCurrent() && ticket === generation) setStatus(err instanceof Error ? err.message : 'Isolated preview unavailable');
       } finally { remoteBusy = false; }
     };
 
@@ -187,7 +230,52 @@
       const pre = el('pre', 'artifact-source');
       if (code.length > limit) { stage.replaceChildren(); setStatus('Too large'); return; }
       let display = code;
-      if (kind === 'json') {
+      if (kind === 'png' || kind === 'jpeg') {
+        try {
+          const file = codecs.build(kind, code);
+          imageUrl = URL.createObjectURL(new Blob([file.bytes], { type: file.mime }));
+          const img = /** @type {HTMLImageElement} */ (el('img', 'artifact-raster'));
+          img.alt = 'Artifact image preview';
+          const url = imageUrl;
+          img.addEventListener('load', () => { if (!disposed && imageUrl === url) setStatus('Image preview'); });
+          img.addEventListener('error', () => { if (!disposed && imageUrl === url) { stop(); stage.replaceChildren(); setStatus('Image could not be decoded'); } });
+          img.src = imageUrl;
+          setStatus('Loading image…');
+          stage.replaceChildren(img);
+          return;
+        } catch (err) { setStatus(err instanceof Error ? err.message : 'Invalid image source'); }
+      } else if (kind === 'ipynb') {
+        try { display = JSON.stringify(codecs.notebook(code), null, 2); setStatus('Notebook source · not executed'); }
+        catch (err) { setStatus(err instanceof Error ? err.message : 'Invalid notebook'); }
+      } else if (kind === 'xlsx' || kind === 'pptx') {
+        try {
+          const container = el('div', 'artifact-document-preview');
+          if (kind === 'xlsx') {
+            const rows = codecs.parseRows(code);
+            const table = el('table', 'artifact-grid-preview');
+            table.setAttribute('aria-label', 'Workbook data preview');
+            const body = el('tbody');
+            for (const row of rows.slice(0, 50)) {
+              const tr = el('tr');
+              for (const cell of row.slice(0, 10)) tr.append(el('td', '', cell == null ? '' : String(cell)));
+              body.append(tr);
+            }
+            table.append(body);
+            container.append(table);
+            setStatus('Workbook data · up to 50 × 10 cells shown');
+          } else {
+            const slides = codecs.parseSlides(code);
+            for (const [i, slide] of slides.slice(0, 12).entries()) {
+              const section = el('section', 'artifact-slide-preview');
+              section.append(el('span', 'artifact-note', 'Slide ' + (i+1)),el('h3', '', slide.title),el('p', '', slide.body));
+              container.append(section);
+            }
+            setStatus('Slide content · up to 12 slides shown');
+          }
+          stage.replaceChildren(container);
+          return;
+        } catch (err) { setStatus(err instanceof Error ? err.message : 'Invalid document source'); }
+      } else if (kind === 'json') {
         try { display = JSON.stringify(JSON.parse(code), null, 2); setStatus('Valid JSON'); }
         catch (_) { setStatus('Invalid JSON · source shown'); }
       } else setStatus('Source preview');
@@ -195,8 +283,9 @@
       stage.replaceChildren(pre);
     };
     const run = () => {
-      if (disposed || remoteBusy) return;
+      if (disposed || !isCurrent() || remoteBusy) return;
       if (passive) renderText();
+      else if (visual) void runVisual();
       else if (kind === 'python') void runPython();
       else runInFrame();
     };
@@ -209,7 +298,7 @@
     editor.hidden = true;
     const history = /** @type {HTMLSelectElement} */ (el('select', 'artifact-history'));
     history.setAttribute('aria-label', 'Session version history');
-    const note = el('span', 'artifact-note', 'Session only · closing discards edits' + (visual || descriptor.mode === 'worker' ? ' · exported code may execute outside NasrinAI' : kind === 'csv' ? ' · CSV exported as plain text' : ''));
+    const note = el('span', 'artifact-note', 'Unsaved edits are session only' + (visual ? ' · isolated screenshot, not interactive; exported code may execute outside NasrinAI' : descriptor.mode === 'worker' ? ' · exported code may execute outside NasrinAI' : kind === 'csv' ? ' · CSV exported as plain text' : ''));
     const textButton = (/** @type {string} */ text, /** @type {() => void} */ action) => {
       const button = /** @type {HTMLButtonElement} */ (el('button', 'artifact-tool', text));
       button.type = 'button';
@@ -253,6 +342,7 @@
         selectVersion(versions.length - 1);
       }
       editor.hidden = true;
+      panes.classList.remove('is-editing');
       apply.hidden = true;
       edit.focus();
     });
@@ -260,12 +350,23 @@
     const edit = textButton('Edit source', () => {
       editor.hidden = !editor.hidden;
       apply.hidden = editor.hidden;
+      panes.classList.toggle('is-editing', !editor.hidden);
       if (!editor.hidden) { editor.value = code; editor.focus(); }
     });
     const download = textButton('Export .' + descriptor.extension, () => {
       if (code.length > limit) { setStatus('Too large'); return; }
       // CSV is exported as text to avoid treating formula-bearing source as a spreadsheet.
-      const blob = new Blob([code], { type: descriptor.mime });
+      let blob;
+      try {
+        if (codecs?.supports(kind)) {
+          const file = codecs.build(kind, code);
+          blob = new Blob([file.bytes], { type: file.mime });
+        } else if (['pdf','docx','xlsx','pptx','ipynb','png','jpeg'].includes(kind)) throw new Error('Artifact export is unavailable. Reload the page.');
+        else blob = new Blob([code], { type: descriptor.mime });
+      } catch (err) {
+        setStatus(err instanceof Error ? err.message : 'Export failed');
+        return;
+      }
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = 'artifact.' + descriptor.extension;
@@ -274,22 +375,52 @@
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     });
-    toolbar.append(edit, apply, history, download, note);
-    head.after(toolbar, editor);
+    toolbar.append(edit, apply, history, download);
+    if (kind === 'ipynb' && codecs && runRemote) {
+      toolbar.append(textButton('Run Python cells', () => {
+        if (!editor.hidden && editor.value !== code) { setStatus('Save your source version first'); return; }
+        try {
+          const cells = codecs.notebook(code).cells.filter(c => c.cell_type === 'code');
+          const program = cells.map(c => c.source).join('\n\n');
+          if (!program.trim()) { setStatus('No Python code cells'); return; }
+          void runPython(program);
+        } catch (err) { setStatus(err instanceof Error ? err.message : 'Invalid notebook source'); }
+      }));
+    }
+    if (saveSnapshot && codecs) {
+      const save = textButton('Save to Library', async () => {
+        if (saveBusy || disposed || !isCurrent()) return;
+        if (!editor.hidden && editor.value !== code) { setStatus('Save your source version first'); return; }
+        try {
+          const payload = codecs.snapshot(kind, versions, activeVersion);
+          saveBusy = true;
+          save.disabled = true;
+          setStatus('Saving snapshot…');
+          await saveSnapshot(payload, kind);
+          if (!disposed && isCurrent()) setStatus('Snapshot saved to Library');
+        } catch (err) {
+          if (!disposed && isCurrent()) setStatus(err instanceof Error ? err.message : 'Snapshot could not be saved');
+        } finally { saveBusy = false; save.disabled = false; }
+      });
+      toolbar.append(save);
+    }
+    toolbar.append(note);
+    head.after(toolbar);
+    panes.prepend(editor);
     updateHistory();
 
-    actions.append(iconButton(passive ? 'Refresh source' : visual ? 'Reload' : 'Run again', ICON.reload, run));
+    actions.append(iconButton(passive ? 'Refresh source' : visual ? 'Render isolated preview' : 'Run again', ICON.reload, run));
     const expand = iconButton('Full screen', ICON.expand, () => {
       const full = card.classList.toggle('is-full');
       expand.title = full ? 'Exit full screen' : 'Full screen';
       expand.setAttribute('aria-label', expand.title);
       expand.querySelector('path')?.setAttribute('d', full ? ICON.shrink : ICON.expand);
-      document.body.classList.toggle('artifact-open', full);
+      document.body.classList.toggle('artifact-open', Boolean(document.querySelector('.artifact.is-full')));
     });
     const leaveFull = () => {
       if (!card.classList.contains('is-full')) return;
       card.classList.remove('is-full');
-      document.body.classList.remove('artifact-open');
+      document.body.classList.toggle('artifact-open', Boolean(document.querySelector('.artifact.is-full')));
       expand.title = 'Full screen';
       expand.setAttribute('aria-label', expand.title);
       expand.querySelector('path')?.setAttribute('d', ICON.expand);
@@ -311,7 +442,8 @@
     card.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') leaveFull();
     });
-    run();
+    if (passive || autoRun) run();
+    else setStatus('Saved source · run explicitly to preview');
     card.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
 

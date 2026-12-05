@@ -4898,6 +4898,30 @@
     return row;
   }
 
+  // Artifact snapshots reuse the existing Library write API. Pin the account and
+  // forbid project snapshots until the Library add-and-link operation is atomic.
+  function artifactSession(projectId = null) {
+    const owner = account?.email || '';
+    const isCurrent = () => !!owner && account?.email === owner;
+    async function request(path, body) {
+      if (!isCurrent()) throw new Error('Sign in to the account that opened this artifact.');
+      const token = await credential();
+      if (!isCurrent() || token !== account?.token) throw new Error('Account changed. Reopen the artifact.');
+      const response = await net(path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(body) });
+      if (!isCurrent()) throw new Error('Account changed. Reopen the artifact.');
+      if (!response.ok) throw await errorFrom(response);
+      return response.json();
+    }
+    return {
+      isCurrent: owner ? isCurrent : () => !account,
+      runRemote: async (language, code) => (await request('/v1/code/run', { language, code })).result,
+      renderRemote: owner ? async (kind, source) => (await request('/v1/artifacts/render', { kind, source })).result : null,
+      saveSnapshot: owner && !projectId && libraryOn ? async (payload, kind) => request('/v1/library', {
+        kind: 'file', title: 'artifact-' + kind + '-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json', text: payload
+      }) : null
+    };
+  }
+
   // Code "Copy" buttons and step ticks inside replies.
   log.addEventListener('click', async (e) => {
     // Artifacts (docs/artifacts.md): Preview HTML/SVG, Run JavaScript in the isolated
@@ -4908,9 +4932,7 @@
       const source = block?.querySelector('.code-copy')?.dataset.copy || '';
       window.NasrinArtifact?.open({
         block, kind: artifact.dataset.kind, code: source,
-        runRemote: async (language, code) => (await api('/v1/code/run', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language, code })
-        })).result
+        ...artifactSession(chatProject?.id || null)
       });
       return;
     }
@@ -8888,13 +8910,35 @@
     $('libItemBody').replaceChildren();
     $('libStatus').textContent = 'Loading…';
     try {
+      const owner = account?.email;
       const f = await api('/v1/library/' + encodeURIComponent(id));
+      if (!owner || account?.email !== owner) return;
       libOpen = f;
       $('libItemTitle').textContent = f.title;
       $('libItemMeta').textContent = `${LIB_KIND[f.kind] || ''} · ${libSize(f.chars)} · ${fmtDate(f.created_at)}`;
       // Markdown is shown with the safe formatter; everything else as plain text.
       if (f.format === 'markdown') $('libItemBody').replaceChildren(window.NasrinFormat.render(String(f.text || '')).node);
       else $('libItemBody').replaceChildren(mk('pre', 'lib-pre', String(f.text || '')));
+      if (f.format === 'json' && /^artifact-[a-z0-9]+-/.test(f.title) && window.NasrinArtifactFiles) {
+        try {
+          const snapshot = window.NasrinArtifactFiles.readSnapshot(f.text);
+          const descriptor = window.NasrinFormat.artifactKind(snapshot.kind);
+          if (descriptor?.kind === snapshot.kind) {
+            const block = mk('div', 'artifact-library-anchor');
+            const open = mk('button', 'artifact-tool', 'Open artifact workspace');
+            open.type = 'button';
+            open.addEventListener('click', () => {
+              if (account?.email !== owner || libOpen?.id !== f.id) return;
+              window.NasrinArtifact?.open({
+                block, kind: snapshot.kind, code: snapshot.versions[snapshot.active], savedSnapshot: snapshot, autoRun: false,
+                ...artifactSession(projectId !== undefined ? projectId : (libFiles.find(x => x.id === f.id)?.project_id || null))
+              });
+            });
+            block.append(open);
+            $('libItemBody').prepend(block);
+          }
+        } catch (_) { /* ordinary JSON stays plain text */ }
+      }
       $('libStatus').textContent = '';
       $('libBack').focus();
       if (projectsOn) showLibMove(f.id, projectId !== undefined ? projectId : (libFiles.find((x) => x.id === f.id) || {}).project_id || null);

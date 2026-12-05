@@ -1,82 +1,111 @@
-# Artifacts: preview and run code in the chat
+# Universal artifact workspace
 
-When a reply contains a finished code block, the chat can show it live:
+Draft continuation of PR #759. The artifact registry in `public/format.js`
+selects the capability; `public/artifact.js` provides one editor, preview,
+history and export panel. `public/artifact-files.js` contains deterministic,
+dependency-free browser codecs. Only complete, nonempty fenced blocks receive
+artifact controls; unknown labels fail closed.
 
-| Block | Button | Where it runs |
+## Supported source and export contracts
+
+| Fence | Source | Preview/export |
 |---|---|---|
-| ```` ```html ````, `htm`, `xhtml` | **Preview** | The person's browser, in the isolated artifact frame |
-| ```` ```svg ```` | **Preview** | Same frame |
-| ```` ```js ````, `javascript`, `mjs` | **Run** | Same frame, inside a Web Worker; console output shown under the block |
-| ```` ```python ````, `py` | **Run** | The server's isolated Vercel Sandbox (`POST /v1/code/run`), signed-in people only |
+| html, htm, xhtml, svg | Self-contained markup | Signed-in, isolated **static** screenshot; source download |
+| js, javascript, mjs | Standalone JS | Existing bounded browser worker; source download |
+| python, py, python3 | Python program | Existing signed-in Vercel code sandbox; source download |
+| text, markdown, json, yaml, xml, sql, css, typescript | Text source | Plain source, formatted JSON, source export |
+| csv | CSV text | Plain source; exported as .txt to prevent automatic spreadsheet formula execution |
+| jsx, tsx, mermaid | Source | Source-only; compilation/diagram rendering not yet supported |
+| pdf | Printable ASCII text | Basic paginated PDF with Helvetica; Unicode refused explicitly |
+| docx | Unicode paragraph text | Real Word OOXML document |
+| xlsx | JSON array of scalar rows | Real Excel OOXML workbook; bounded table preview; strings never formulas |
+| pptx | JSON array of objects with title and body strings | Real PowerPoint OOXML slides; bounded content preview |
+| ipynb | JSON object with code/markdown cells | Jupyter v4.5 export; strips outputs, attachments and untrusted metadata; explicit one-shot Python run |
+| png, jpeg, jpg | Raw base64 raster bytes, not URL | Raster preview and binary export, capped dimensions; no SVG/animated PNG accepted as raster |
 
-The buttons appear only once a block is closed, so a page still being streamed is never previewed half-written.
-The panel under the block has Reload / Run again, Full screen, Download (`.html` / `.svg`) and Close.
+The basic document generators are deliberately limited: source ≤200,000
+characters, Word ≤4,000 paragraphs, Excel ≤500 rows × 32 scalar cells, slides
+≤40 (title 100/body 500 characters), notebook ≤100 cells. No macros, formulas,
+external relationships or arbitrary embedded binary objects. PDF is ASCII-only;
+use DOCX for Unicode. Structured workbook and slide previews show content, not
+pixel-perfect Office rendering. Notebook execution joins ordinary Python code
+cells into one program (≤20,000 characters) in a fresh sandbox. It is not a
+persistent Jupyter kernel; no cell output persistence, magics or package installs.
 
-## Isolation (why it is safe to run code a model wrote)
+## Persistence and account boundary
 
-- **Frame:** `public/artifact/frame.html`, loaded as `<iframe sandbox="allow-scripts">` with no
-  `allow-same-origin`. It runs in an opaque origin: it cannot read NasrinAI's cookies, storage or
-  DOM, cannot call the API as the person, and cannot open pop-ups, navigate the page or submit forms.
-- **Its own policy:** `ARTIFACT_CSP` in `src/http/headers.js` (also in `vercel.json` for `/artifact/(.*)`):
-  `default-src 'none'`, `connect-src 'none'`, `frame-src 'none'`, `form-action 'none'`, images/fonts/media
-  only from `data:`/`blob:`, `frame-ancestors 'self'`. Generated code may run (`'unsafe-inline'`,
-  `'unsafe-eval'`, `blob:` workers) but cannot reach the network, so it cannot send anything anywhere.
-  This is the one page allowed an inline script: the generated code needs it, and the frame has nothing to protect.
-- **The app itself** keeps its strict policy (no inline scripts, `frame-ancestors 'none'`); its `frame-src` gained `'self'`
-  only so it can embed the frame. The page policy is not applied to `/artifact/` paths.
-- **Messages:** the parent handles only messages whose `source` is a frame it opened; the frame accepts a render
-  request only from its parent, once, up to 200,000 characters. Output is shown with `textContent` only.
-- **Runaway code:** JavaScript runs in a Worker and is stopped after 10 seconds, so `while (true) {}` cannot freeze the chat.
-  An HTML page with an endless loop can still slow its own tab; Close removes it.
-- **Python:** the same `run_code` sandbox as the model tool (`src/tools/agent.js`): fresh Vercel Sandbox, `deny-all`
-  network, 30-second limit, shared hourly limit, deleted after the run. Guests get "Sign in to run code."
+The existing Library stores owner-scoped text in `library_files` and
+`library_chunks`, not binary artifact objects. Explicit **Save to Library**
+writes one immutable JSON snapshot containing the canonical kind, original and
+up to 11 edited source versions, and selected version index, ≤200,000 characters
+total. Each explicit save creates a separate Library item. Reopen it from its
+Library item view. Saved active source never executes automatically.
+There is no overwrite or global "latest" artifact pointer, automatic save, new
+storage table, or cross-device synchronization beyond existing Library reads.
+Unsaved edits remain in the panel and disappear on close or re-render.
 
-Artifacts are self-contained: external scripts, fonts, images and requests are blocked. The system prompt
-(`src/ai/prompt.js`, "Artifacts:") asks the model for one complete HTML document with inline CSS and JavaScript.
+The existing Library server derives owner/tenant from the caller token and
+applies existing rate, size, retention, deletion and export controls. A new
+client helper pins the account and sends authenticated requests without
+cross-account retries; stale responses are ignored. Project snapshot saving is
+disabled until add-and-link is atomic, because the existing API creates the
+Library item before linking to a project. The snapshot text is subject to
+existing Library search and optional AI retrieval preferences. Binary exports
+are generated in the browser on demand; actual binary object persistence,
+artifact-level concurrency/quotas, project save transactions, and durable
+per-artifact version metadata require separate design and acceptance.
 
-## Files
+## Execution boundary
 
-`public/artifact/frame.html`, `public/artifact.js` (`// @ts-check`, JSDoc types), the buttons in `public/format.js`,
-the click handler in `public/app.js`, styles at the end of `public/app.css`, `POST /v1/code/run` in `src/routes.js`,
-tests in `test/artifacts.test.js`.
+- HTML/SVG no longer run active scripts in the chat iframe. The signed-in
+  POST /v1/artifacts/render endpoint uses the already configured
+  AGENT_BROWSER_SNAPSHOT_ID, a fresh disposable 45-second browser sandbox,
+  deny-all networking, no public port or bootstrap, no user/provider secrets,
+  and a bounded opaque data URL (≤20,000 UTF-8 source bytes). Only bounded JPEG
+  screenshot bytes are returned, never live HTML, remote URLs or iframes.
+  The service fails closed on missing configuration, invalid source, unavailable
+  rate store, rate limit (12 per owner/hour), or browser errors. Sandboxes stop
+  in finally; their timeout is a backstop. This is a static screenshot, not an
+  interactive application or a full browser session. Actual deployed snapshot
+  acceptance, egress verification and resource-exhaustion tests are required
+  before release. No legacy active HTML fallback.
+- The existing iframe accepts only JavaScript worker requests. Parent checks
+  opaque origin and exact frame source; CSP remains unchanged and blocks
+  external resources. Worker execution is bounded to 10 seconds. Python uses
+  the original signed-in run_code sandbox with deny-all networking.
+- Raster previews validate PNG CRCs/structure, reject animated PNG, and check
+  JPEG headers and dimensions (≤4096 per side and 8 megapixels); browser decode
+  failures are surfaced. Blob URLs are revoked on replacement/removal. Exported
+  active source may execute outside NasrinAI and is not certified safe.
 
+## Responsive UI
 
-## Universal workspace increment (draft; 2026-12-05)
+The source editor and preview are one grid. Expanded desktop/tablet at 760px+
+uses two panes; narrower widths stack. Keyboard Escape closes full screen,
+controls retain focus affordances, touch targets are bounded, and transitions
+respect reduced motion. Visual acceptance remains a release gate.
 
-The chat formatter owns one frozen registry for canonical kind, aliases, display
-label, execution mode and export metadata. Existing HTML/SVG previews and
-JavaScript/Python run paths remain; no new execution permission, provider,
-database table, storage or dependency is introduced. Registered text, Markdown,
-JSON, CSV, YAML, XML, SQL, TypeScript, TSX, JSX, CSS and Mermaid blocks open in
-a plain-source workspace. JSON gets a syntax check and formatted preview; other
-source-only kinds are **not** rendered, compiled, evaluated or converted.
-CSV is exported as .txt rather than a spreadsheet to avoid automatic formula
-execution; exported active HTML/SVG/JavaScript may execute outside NasrinAI.
+## Review and release gates
 
-Edit source, save a version, restore a version, and export the selected source.
-History is bounded to 12 entries including the original and is in panel memory
-only; closing or re-rendering the panel discards edits. There is no automatic
-save to conversations, Library, browser storage, or a provider. Saving or
-restoring executable source clears the old preview and requires a separate
-Run/Reload. Python still uses the authenticated existing endpoint and is limited
-to one outstanding request per panel and 20,000 characters. Closing does not
-cancel server execution but suppresses stale output. Removed panels release
-their frame and message handlers. Unknown language labels fail closed.
-
-### Outstanding release gates
-
-- Durable, owner-authorized Library and version persistence, quotas, retention
-  and deletion need a separate design and database acceptance before activation.
-- PDF, DOCX, XLSX, PPTX, image import/renderers, React compilation, Mermaid
-  rendering, notebooks and richer exports are not implemented here.
-- Existing active HTML can still monopolize its renderer and a sandboxed frame
-  can potentially navigate itself; do not claim complete network isolation for
-  all hostile HTML. Verify navigation, resource exhaustion, CSP and cross-origin
-  isolation in real browsers before any release. A dedicated remote renderer
-  with deny-all networking is preferable for arbitrary untrusted programs.
-- Independent review: challenge inherited property lookup, stale account
-  responses, iframe lifecycle, keyboard focus/fullscreen, mobile overflow,
-  dark mode, source size limits, source-only labels and export semantics.
-- No production deployment, database changes, or privacy-policy version bump:
-  no new storage, collection, transfer or retention is introduced. Existing
-  Python run disclosure applies; confirm legal text before durable storage.
+- Validate actual snapshot-based browser launch, data URL support, egress denial,
+  cleanup, resource exhaustion, JPEG output and failed configuration with
+  fictional source; test HTML/SVG on exact-head preview. React/JSX/TSX and
+  Mermaid rendering need a pinned offline runtime in a dedicated sandbox;
+  do not add a CDN or local active fallback.
+- Verify full-app browser keyboard/touch, signed-in Library save/reopen, account
+  switches during execution and save, browser downloads and light/dark at
+  phone/tablet/desktop widths. Validate native Office compatibility and
+  Unicode/font/layout limits; independent parser roundtrips are not full Office
+  rendering acceptance.
+- Independent Claude review: audit server auth, rate limits, SDK sandbox network
+  policy, cleanup, snapshot provenance, CSP, frame message handling, malformed
+  codecs/ZIP/XML/PDF bounds, PNG/JPEG validation, literal spreadsheet cells,
+  snapshot ownership/deletion, stale responses and project isolation. Improve
+  frontend padding, typography, button sizing, focus, layout, reduced motion
+  and performance only with reproducible tests. Report exact reviewed commit
+  and do not merge.
+- Privacy notice updated for explicit snapshot saves and sandbox rendering.
+  No new runtime dependency, database migration, production configuration change,
+  or deployment promotion. Keep PR #759 draft. Revert this continuation commit
+  to roll back code, or disable the isolated preview configuration; do not
+  delete user Library items automatically.

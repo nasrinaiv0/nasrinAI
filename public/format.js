@@ -59,6 +59,13 @@
     ['jsx', 'React JSX source', 'text', 'jsx', 'text/plain', []],
     ['css', 'CSS source', 'text', 'css', 'text/plain', []],
     ['mermaid', 'Mermaid source', 'text', 'mmd', 'text/plain', ['mmd']],
+    ['pdf', 'PDF document source', 'text', 'pdf', 'application/pdf', []],
+    ['docx', 'Word document source', 'text', 'docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', []],
+    ['xlsx', 'Workbook rows (JSON)', 'text', 'xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', []],
+    ['pptx', 'Presentation slides (JSON)', 'text', 'pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', []],
+    ['ipynb', 'Python notebook source', 'text', 'ipynb', 'application/x-ipynb+json', []],
+    ['png', 'PNG image (base64)', 'text', 'png', 'image/png', []],
+    ['jpeg', 'JPEG image (base64)', 'text', 'jpeg', 'image/jpeg', ['jpg']],
   ].flatMap(([kind, label, mode, extension, mime, aliases]) => {
     const entry = Object.freeze({ kind, label, mode, extension, mime });
     return [kind, ...aliases].map(alias => [alias, entry]);
