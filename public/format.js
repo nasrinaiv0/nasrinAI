@@ -41,7 +41,32 @@
   const STRINGS = { js: '`(?:[^`\\\\]|\\\\[\\s\\S])*`?|' + STRING, py: '"""[\\s\\S]*?(?:"""|$)|\'\'\'[\\s\\S]*?(?:\'\'\'|$)|' + STRING, go: '`[^`]*`?|' + STRING };
   const PATTERNS = {};
   // Code blocks the chat can preview or run (docs/artifacts.md).
-  const ARTIFACT_KINDS = { html: 'html', htm: 'html', xhtml: 'html', svg: 'svg', js: 'js', javascript: 'js', mjs: 'js', python: 'python', py: 'python', python3: 'python' };
+  // Single registry for discovery, rendering mode and source export. Unknown labels fail closed.
+  const artifactKinds = Object.freeze(Object.fromEntries([
+    ['html', 'HTML preview', 'frame', 'html', 'text/html', ['htm', 'xhtml']],
+    ['svg', 'SVG preview', 'frame', 'svg', 'image/svg+xml', []],
+    ['js', 'JavaScript output', 'worker', 'js', 'text/javascript', ['javascript', 'mjs']],
+    ['python', 'Python output', 'remote', 'py', 'text/plain', ['py', 'python3']],
+    ['text', 'Text document', 'text', 'txt', 'text/plain', ['txt', 'plaintext']],
+    ['markdown', 'Markdown source', 'text', 'md', 'text/plain', ['md']],
+    ['json', 'JSON document', 'text', 'json', 'application/json', []],
+    ['csv', 'CSV source', 'text', 'txt', 'text/plain', []],
+    ['yaml', 'YAML source', 'text', 'yaml', 'text/plain', ['yml']],
+    ['xml', 'XML source', 'text', 'xml', 'text/plain', []],
+    ['sql', 'SQL source', 'text', 'sql', 'text/plain', []],
+    ['typescript', 'TypeScript source', 'text', 'ts', 'text/plain', ['ts']],
+    ['tsx', 'React TSX source', 'text', 'tsx', 'text/plain', []],
+    ['jsx', 'React JSX source', 'text', 'jsx', 'text/plain', []],
+    ['css', 'CSS source', 'text', 'css', 'text/plain', []],
+    ['mermaid', 'Mermaid source', 'text', 'mmd', 'text/plain', ['mmd']],
+  ].flatMap(([kind, label, mode, extension, mime, aliases]) => {
+    const entry = Object.freeze({ kind, label, mode, extension, mime });
+    return [kind, ...aliases].map(alias => [alias, entry]);
+  })));
+  function artifactKind(label) {
+    const key = typeof label === 'string' ? label.toLowerCase() : '';
+    return Object.hasOwn(artifactKinds, key) ? artifactKinds[key] : null;
+  }
 
   function pattern(lang) {
     if (PATTERNS[lang]) return PATTERNS[lang];
@@ -55,7 +80,8 @@
     return PATTERNS[lang];
   }
   function highlight(codeEl, source, rawLang) {
-    const lang = LANG[String(rawLang || '').toLowerCase()];
+    const key = String(rawLang || '').toLowerCase();
+    const lang = Object.hasOwn(LANG, key) ? LANG[key] : null;
     if (!lang || source.length > 30000) { codeEl.textContent = source; return; }
     if (lang === 'diff') {
       for (const line of source.split('\n')) {
@@ -409,11 +435,12 @@
         head.appendChild(el('span', 'code-lang', lang || 'code'));
         // Artifacts (docs/artifacts.md): a finished block can be previewed or run in the
         // isolated artifact frame (HTML, SVG, JavaScript) or the server sandbox (Python).
-        const artifact = closed ? ARTIFACT_KINDS[lang.toLowerCase()] : null;
+        const artifact = closed ? artifactKind(lang) : null;
         if (artifact && code.join('\n').trim()) {
-          const act = el('button', artifact === 'html' || artifact === 'svg' ? 'code-preview' : 'code-run', artifact === 'html' || artifact === 'svg' ? 'Preview' : 'Run');
+          const runnable = artifact.mode === 'worker' || artifact.mode === 'remote';
+          const act = el('button', runnable ? 'code-run' : 'code-preview', runnable ? 'Run' : artifact.mode === 'text' ? 'Open' : 'Preview');
           act.type = 'button';
-          act.dataset.kind = artifact;
+          act.dataset.kind = artifact.kind;
           head.appendChild(act);
         }
         const copy = el('button', 'code-copy', 'Copy');
@@ -662,5 +689,5 @@
     visible = visible.replace(/\uE000NASRINCODE(\d+)\uE001/g, (_, n) => code[Number(n)] || '');
     return { text: visible, links: links.slice(0, 20) };
   }
-  window.NasrinFormat = { render, plain, sources, highlight, mathNode };
+  window.NasrinFormat = { render, plain, sources, highlight, mathNode, artifactKind };
 })();

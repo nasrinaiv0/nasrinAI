@@ -39,3 +39,44 @@ Artifacts are self-contained: external scripts, fonts, images and requests are b
 `public/artifact/frame.html`, `public/artifact.js` (`// @ts-check`, JSDoc types), the buttons in `public/format.js`,
 the click handler in `public/app.js`, styles at the end of `public/app.css`, `POST /v1/code/run` in `src/routes.js`,
 tests in `test/artifacts.test.js`.
+
+
+## Universal workspace increment (draft; 2026-12-05)
+
+The chat formatter owns one frozen registry for canonical kind, aliases, display
+label, execution mode and export metadata. Existing HTML/SVG previews and
+JavaScript/Python run paths remain; no new execution permission, provider,
+database table, storage or dependency is introduced. Registered text, Markdown,
+JSON, CSV, YAML, XML, SQL, TypeScript, TSX, JSX, CSS and Mermaid blocks open in
+a plain-source workspace. JSON gets a syntax check and formatted preview; other
+source-only kinds are **not** rendered, compiled, evaluated or converted.
+CSV is exported as .txt rather than a spreadsheet to avoid automatic formula
+execution; exported active HTML/SVG/JavaScript may execute outside NasrinAI.
+
+Edit source, save a version, restore a version, and export the selected source.
+History is bounded to 12 entries including the original and is in panel memory
+only; closing or re-rendering the panel discards edits. There is no automatic
+save to conversations, Library, browser storage, or a provider. Saving or
+restoring executable source clears the old preview and requires a separate
+Run/Reload. Python still uses the authenticated existing endpoint and is limited
+to one outstanding request per panel and 20,000 characters. Closing does not
+cancel server execution but suppresses stale output. Removed panels release
+their frame and message handlers. Unknown language labels fail closed.
+
+### Outstanding release gates
+
+- Durable, owner-authorized Library and version persistence, quotas, retention
+  and deletion need a separate design and database acceptance before activation.
+- PDF, DOCX, XLSX, PPTX, image import/renderers, React compilation, Mermaid
+  rendering, notebooks and richer exports are not implemented here.
+- Existing active HTML can still monopolize its renderer and a sandboxed frame
+  can potentially navigate itself; do not claim complete network isolation for
+  all hostile HTML. Verify navigation, resource exhaustion, CSP and cross-origin
+  isolation in real browsers before any release. A dedicated remote renderer
+  with deny-all networking is preferable for arbitrary untrusted programs.
+- Independent review: challenge inherited property lookup, stale account
+  responses, iframe lifecycle, keyboard focus/fullscreen, mobile overflow,
+  dark mode, source size limits, source-only labels and export semantics.
+- No production deployment, database changes, or privacy-policy version bump:
+  no new storage, collection, transfer or retention is introduced. Existing
+  Python run disclosure applies; confirm legal text before durable storage.

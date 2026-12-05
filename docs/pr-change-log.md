@@ -1,3 +1,9 @@
+## Universal artifact workspace increment — 2026-12-05
+
+- Base: 6a55286074c4ba9bcad3742dee94d9cdca38e398. Extend existing in-chat artifact panel rather than duplicate it. Central frozen registry, passive source formats, JSON validation, bounded session versions, source editing/export, explicit re-run, responsive controls, stale-response and frame cleanup; reject inherited syntax-highlighter keys.
+- No new runtime dependency, data persistence, provider, API, security-policy relaxation or database migration. CSV exports plain text; source-only React/Mermaid are not rendered. No production change. See docs/artifacts.md for deferred formats, security limitations and independent review gates.
+- Isolated Vercel sandbox: browser TypeScript build succeeded; targeted artifact and reply formatting tests 27/27 after fixing the inherited-key regression; full Node run encountered missing FFmpeg binary after ignore-scripts install; browser launch initially blocked by missing NSS libraries. Do not treat these as full acceptance. Draft only; verify exact-head CI, documentation gate, browser screenshots and independent review. Rollback: revert this branch's commit.
+
 ## Python web services and browser stability — 2026-12-04
 
 - Add opt-in Python page-preview metadata with a JavaScript fallback. Keep the public API and image validation in Node. Keep crawl and citation fallbacks local after a failed Python request.

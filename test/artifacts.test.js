@@ -43,7 +43,7 @@ async function format() {
   return sandbox.window.NasrinFormat;
 }
 
-test('finished html/svg blocks get Preview, js/python get Run; unfinished or other blocks get neither', async () => {
+test('finished registered blocks get their capability-specific action; unfinished and unknown blocks get neither', async () => {
   const { render } = await format();
   const buttons = (md) => {
     const { node } = render(md);
@@ -55,6 +55,12 @@ test('finished html/svg blocks get Preview, js/python get Run; unfinished or oth
   assert.deepEqual(buttons('```py\nprint(1)\n```'), [['Run', 'python']]);
   assert.deepEqual(buttons('```html\n<p>still streaming'), [], 'no button while the block is still being written');
   assert.deepEqual(buttons('```bash\nls\n```'), []);
+  for (const [alias, canonical] of Object.entries({ txt:'text', md:'markdown', json:'json', csv:'csv', yml:'yaml', xml:'xml', sql:'sql', ts:'typescript', tsx:'tsx', jsx:'jsx', css:'css', mmd:'mermaid' })) {
+    assert.deepEqual(buttons('```' + alias + '\nexample\n```'), [['Open', canonical]]);
+  }
+  for (const alias of ['constructor', '__proto__', 'toString', 'pdf', 'xlsx', 'bash']) {
+    assert.deepEqual(buttons('```' + alias + '\nexample\n```'), []);
+  }
   assert.deepEqual(buttons('```html\n\n```'), [], 'an empty block has nothing to preview');
 });
 
