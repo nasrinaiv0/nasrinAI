@@ -1,5 +1,14 @@
 # Smart routing: the cheapest model that can do the job
 
+## Shared provider-gateway failure handling (PR #727, 2026-11-06)
+
+One OpenRouter account/gateway can serve many model IDs. When an explicit HTTP 401 or 403 indicates an authentication problem, or when two distinct models in the same turn experience the same class of explicit HTTP 402, 429 or 5xx errors, smart routing skips the remaining models on that gateway **for that turn**. It then tries only independently configured providers that pass the existing plan, data-policy, attachment, capability, and budget gates. A model-specific HTTP 400/404 can still move to another model on the same gateway. Explicit Stop is never retried.
+
+Quick Free can continue to separately allowlisted free direct-provider models, with a bounded attempt budget that counts those independent options. Paid Quick restrictions and MOVO-specific approved-model restrictions remain unchanged; if no eligible independent option exists, the request fails explicitly instead of inventing a new route. Provider health signals are local to a turn, not a cross-instance distributed outage monitor; full failover cannot be guaranteed when every configured provider is unavailable. Safe telemetry includes failure kind and upstream HTTP status where known, never secrets or request text.
+
+These changes affect server routing only. The separately vendored `.agents/skills` collection is for coding agents and does not automatically run as product chat tools.
+
+
 Each message goes through **NasrinAI Auto** by default: it chooses the cheapest
 eligible model that can answer well, preferring configured direct providers and
 using OpenRouter as an additional gateway/fallback. Strong models are used when
@@ -186,3 +195,18 @@ A request keeps moving to the next eligible model while candidates remain, so it
 - An adapter bug or malformed provider response (any non-`ProviderError`) is treated as that provider being unavailable, so failover runs instead of the request failing.
 - Limits: up to `ROUTE_MAX_FAILOVERS` failed calls (default 6, 0–12; at least `MAX_RETRIES`), and no new attempt after `ROUTE_FAILOVER_BUDGET_MS` (default 60 s). When every eligible model has failed, the error is the last real provider failure, not a generic one.
 - Unchanged: tier, privacy, capability and Quick-free rules still decide which models are eligible; spending reservations are settled per attempt; provider billing stays authoritative.
+
+
+## Quick Free live-pool failover budget (2026-11-06)
+
+The Quick Free candidate pool includes vetted live-listed OpenRouter free models and independently configured direct free providers; it is larger than the static `ROUTE_LEVEL_n` list in some deployments. Its bounded retry allowance is based on the actual eligible distinct pool (maximum 24 failed calls and still subject to `ROUTE_FAILOVER_BUDGET_MS`), so a series of retired OpenRouter IDs does not starve an eligible independent provider. Every candidate remains subject to tier, privacy, attachment/tool, token and USD budget controls. Paid tiers keep the existing configured retry cap, and repeated upstream failure is still surfaced clearly if no valid candidate succeeds.
+
+
+## Independent Quick Free fallback priority (2026-11-06)
+
+If two distinct OpenRouter free models return confirmed HTTP 404 or 429 errors within one Quick Free/guest reply, the next selection prefers already-configured and allowlisted independent free providers. An isolated model failure still tries another OpenRouter model normally. If the direct provider fails, other eligible routes remain available up to the existing per-request attempt limit and time deadline. This does not authorize paid models, bypass privacy restrictions, or defeat token and USD budget controls.
+
+
+## Quick Free fallback after status-less upstream errors (2026-11-06)
+
+Some failing OpenRouter free-model requests do not include an upstream HTTP status. For Quick Free/guest traffic, three distinct transient model failures (including status-less timeout, unavailable, and busy errors), or two confirmed HTTP 404/429 failures, prioritize configured and explicitly allowlisted independent free providers. One transient failure or two status-less failures do not preempt the next healthy OpenRouter model. This only changes priority among already eligible candidates, within the same per-request retry, deadline, attachment, privacy, token-quota and spend limits.

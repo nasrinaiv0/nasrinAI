@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { rankShadow } from './frontier-shadow.js';
+import { createProviderSpendHooks } from './provider-billing.js';
 import { ProviderError } from './provider.js';
 import { classify } from './classify.js';
 import { estimateTokens } from './token-estimate.js';
@@ -34,8 +36,11 @@ const FAILOVER = new Set([...RETRYABLE, 'config']);
 const CONFIG_COOLDOWN_MS = 10 * 60_000;
 const EFFORT_FACTOR = { none: 0, minimal: 0.25, low: 0.5, medium: 1, high: 2, xhigh: 3, max: 4 };
 
-export function createPolicy({ config, provider, logger, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), retryWaitMs = 1500, failureCooldownMs = 30_000 }) {
+export function createPolicy({ config, provider, logger, budget = null, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), retryWaitMs = 1500, failureCooldownMs = 30_000, shadow = null }) {
   const r = config.ai.routing;
+  // A level's history budget (Vercel ROUTE_LEVEL_n_HISTORY_CHARS); 0 or unset
+  // uses the shared, always-finite AI_HISTORY_CHARS.
+  const historyFor = (n) => (r.historyChars?.[n] > 0 ? r.historyChars[n] : config.ai.historyChars);
   const cache = new Map();   // key -> { at, value }
   // Brief per-model circuit breaker: after a transient outage, avoid paying the
   // same timeout/429 penalty on every request while preserving automatic retry
@@ -68,7 +73,7 @@ export function createPolicy({ config, provider, logger, now = () => Date.now(),
     maxRequestUsd: null,
 
     // What the message needs and where it may go. tier: nasrinai | pro | max | ultra.
-    plan({ tier, paidQuick = false, message, history = [], attachments = [] }) {
+    plan({ tier, paidQuick = false, message, history = [], attachments = [], movoScoped = false }) {
       const c = classify({ message, history, attachments });
       const [lo, hi] = r.tierRange[tier] || r.tierRange.nasrinai;
       const level = Math.min(hi, Math.max(lo, c.level));
@@ -77,16 +82,16 @@ export function createPolicy({ config, provider, logger, now = () => Date.now(),
       // Free Quick answers heavy work, pages to read/scrape, current-web questions
       // and attached files with GPT-6 Luna as one of its main models (see run()).
       const freeQuickPlan = tier === 'nasrinai' && paidQuick !== true;
-      const lunaPrimary = freeQuickPlan && (c.level >= 3
+      const lunaPrimary = movoScoped === true || freeQuickPlan && (c.level >= 3
         || ['coding', 'debugging', 'architecture', 'reasoning', 'planning', 'analysis', 'research'].includes(c.task)
         || attachments.length > 0
         || /https?:\/\/|\b(?:scrap|crawl|extract)\w*/i.test(String(message || ''))
         || needsWeb(message));
-      return { tier, paidQuick: tier === 'nasrinai' && paidQuick === true, lunaPrimary, task: c.task, wanted: c.level, level, floor: lo, ceiling: hi, reasons: c.reasons, sensitive,
+      return { tier, paidQuick: tier === 'nasrinai' && paidQuick === true, lunaPrimary, movoScoped: movoScoped === true, task: c.task, wanted: c.level, level, floor: lo, ceiling: hi, reasons: c.reasons, sensitive,
         // Heavy, scraping, web and file answers on free Quick get the roomier
         // level-3 reply and history budget, so a long answer is not cut at the
         // Quick chat size. Allowances and reservations still apply as usual.
-        historyChars: lunaPrimary ? Math.max(r.historyChars[level], r.historyChars[3]) : r.historyChars[level],
+        historyChars: lunaPrimary ? Math.max(historyFor(level), historyFor(3)) : historyFor(level),
         maxTokens: lunaPrimary ? Math.max(r.maxTokens[level], r.maxTokens[3]) : r.maxTokens[level] };
     },
 
@@ -119,6 +124,9 @@ export function createPolicy({ config, provider, logger, now = () => Date.now(),
       const { minTokens = 0, maxTokens: requestedMaxTokens = null, excludeModels = [], ...modelReq } = req;
       const excluded = new Set(Array.isArray(excludeModels) ? excludeModels.map((x) => String(x)) : []);
       req = modelReq;
+      // USD budget: every paid provider attempt (including failover) holds
+      // budget in the shared ledger first (src/ai/provider-billing.js).
+      const spendHooks = createProviderSpendHooks({ config, budget, caller });
       const attachments = req.attachments || [];
       const inputTokens = estimateTokens(req.system) + req.messages.reduce((n, m) => n + estimateTokens(m.content || ''), 0)
         + (req.tools?.length ? estimateTokens(JSON.stringify(req.tools)) : 0)
@@ -131,6 +139,10 @@ export function createPolicy({ config, provider, logger, now = () => Date.now(),
       let level = plan.level;
       let escalations = 0;
       let calls = 0;   // model calls made so far that failed, counting any failover the router made itself
+      // The Quick free pool may be larger than ROUTE_LEVEL_n: live-listed
+      // allowlisted models and separately configured direct free providers
+      // must receive a chance before the bounded attempt budget is exhausted.
+      let quickFreePoolSize = 0;
       const tried = new Set();
       let quickLunaFallback = null;
       // Free Quick (and guests) use the free models first. GPT-6 Luna, the cheap
@@ -141,6 +153,15 @@ export function createPolicy({ config, provider, logger, now = () => Date.now(),
       const heavyQuickTask = plan.tier === 'nasrinai' && plan.paidQuick !== true;
       let lastFailed = null;   // { spec, level } of a retryable failure, for one same-model retry
       let lastError = null;    // the last provider failure, reported when no model is left
+      // Distinct model failures can indicate one unhealthy upstream gateway.
+      // Skip it for this turn once confirmed; preserve independent eligible routes.
+      const gatewayFailureModels = new Map();
+      const unavailableGateways = new Set();
+      // Many free OpenRouter models return no upstream HTTP status on failure.
+      // Prefer the already-allowlisted independent route after either two
+      // confirmed 404/429 model failures or three distinct transient failures.
+      const failedQuickOpenRouterModels = new Set();
+      const confirmedQuickOpenRouterFailures = new Set();
       const runStarted = now();
       // Keep failing over while eligible models remain, bounded by count and time.
       const failoverLimit = Math.max(r.maxRetries, Number.isInteger(r.maxFailovers) ? r.maxFailovers : 6);
@@ -200,7 +221,7 @@ export function createPolicy({ config, provider, logger, now = () => Date.now(),
           // Luna is added only where OpenRouter is already part of this level's
           // routes, so a deployment without OpenRouter keeps its own providers.
           const expandedTierCandidates = [...baseCandidates,
-            ...(heavyQuickTask && baseCandidates.some((candidate) => candidate.provider === 'openrouter')
+            ...((heavyQuickTask || plan.movoScoped === true) && baseCandidates.some((candidate) => candidate.provider === 'openrouter')
               ? [{ provider: 'openrouter', model: 'openai/gpt-6-luna', effort: null }] : [])];
           // Enforce plan eligibility before ranking or trying any candidate.
           // Guest/free Quick may use any explicitly free OpenRouter model; GPT-6
@@ -218,6 +239,11 @@ export function createPolicy({ config, provider, logger, now = () => Date.now(),
             || expandedTierCandidates.some((candidate) => candidate.provider === 'openrouter')
           );
           const eligibleCandidates = expandedTierCandidates.filter((candidate) => {
+            // MOVO: only the approved GPT-6 Luna route, whatever the caller's plan.
+            if (plan.movoScoped === true) {
+              return candidate.provider === 'openrouter' && candidate.model === 'openai/gpt-6-luna'
+                && isOpenRouterChatCandidateEligible({ modelId: candidate.model, tier: 'nasrinai', paidQuick: false, task: plan.task, verifiedIds: liveOpenRouterModels });
+            }
             if (candidate.provider !== 'openrouter') return !strictQuickFree
               || (r.freeModels?.[candidate.provider] || []).includes(candidate.model);
             // Preserve the existing legacy/dynamic chat route policy, while
@@ -236,6 +262,14 @@ export function createPolicy({ config, provider, logger, now = () => Date.now(),
               || (!freeQuick && !paidQuick)
             );
           });
+          if (strictQuickFree) {
+            const eligibleFreeKeys = eligibleCandidates
+              .filter((candidate) => candidate.provider !== 'openrouter'
+                ? (r.freeModels?.[candidate.provider] || []).includes(candidate.model)
+                : /:free$/i.test(candidate.model) || candidate.model === 'openai/gpt-6-luna')
+              .map((candidate) => candidate.provider + ':' + candidate.model);
+            quickFreePoolSize = Math.max(quickFreePoolSize, new Set(eligibleFreeKeys).size);
+          }
           const lunaCandidate = heavyQuickTask ? eligibleCandidates.find((candidate) => candidate.provider === 'openrouter' && candidate.model === 'openai/gpt-6-luna') : null;
           if (lunaCandidate && !quickLunaFallback) quickLunaFallback = { spec: lunaCandidate, level: l };
           const routableCandidates = heavyQuickTask && !plan.lunaPrimary
@@ -272,10 +306,15 @@ export function createPolicy({ config, provider, logger, now = () => Date.now(),
           // are always attempted first. The dedicated Max/Ultra coding lane is a
           // fallback after OpenRouter, but before generic non-OpenRouter candidates.
           if (strictQuickFree) {
+            // After repeated definite 404/429 failures across OpenRouter free
+            // models, prefer already-allowlisted independent free providers.
+            // Do not expand the tier's model permissions or disable remaining
+            // OpenRouter options if those independent routes also fail.
+            if (confirmedQuickOpenRouterFailures.size >= 2 || failedQuickOpenRouterModels.size >= 3) candidates.push(...otherCandidates);
             // Heavy, scraping, web and file requests start with Luna, then the free pool.
             if (plan.lunaPrimary) candidates.push(...openRouterCandidates.filter((candidate) => candidate.model === 'openai/gpt-6-luna'));
             candidates.push(...openRouterCandidates.filter((candidate) => /:free$/i.test(candidate.model)));
-            candidates.push(...otherCandidates);
+            if (confirmedQuickOpenRouterFailures.size < 2 && failedQuickOpenRouterModels.size < 3) candidates.push(...otherCandidates);
           } else if (paidQuick) {
             candidates.push(...openRouterCandidates.filter((candidate) => !/:free$/i.test(candidate.model) && candidate.model !== 'openai/gpt-6-luna'));
           } else {
@@ -299,9 +338,22 @@ export function createPolicy({ config, provider, logger, now = () => Date.now(),
             const fallbackTier = config.ai.tiers?.[plan.tier] || config.ai.tiers?.nasrinai;
             if (fallbackTier) candidates.push(fallbackTier);
           }
+          // MOVO server-to-server requests use only the approved route: direct
+          // OpenAI first, then GPT-6 Luna through OpenRouter if OpenAI is
+          // unavailable. Never another provider or model for financial context;
+          // if both fail, fail closed and let MOVO show a retry.
+          if (plan.movoScoped === true) {
+            candidates.length = 0;
+            candidates.push(...(config.ai.movoRoute || []).filter((candidate) => candidate.provider !== 'openrouter'
+              || isOpenRouterChatCandidateEligible({ modelId: candidate.model, tier: 'nasrinai', paidQuick: false, task: plan.task, verifiedIds: liveOpenRouterModels })));
+          }
           for (const s of candidates) {
             const k = `${s.provider}:${s.model}:${s.effort}`;
             if (tried.has(k)) continue;
+            if (unavailableGateways.has(s.provider)) {
+              why.push(`${s.provider} (gateway unavailable for this reply)`);
+              continue;
+            }
             const cooldownUntil = failureCooldowns.get(k) || 0;
             if (cooldownUntil > now() && !ignoreCooldowns) { why.push(`${s.provider}:${s.model} (temporarily cooling down after a provider outage)`); continue; }
             if (cooldownUntil) failureCooldowns.delete(k);
@@ -311,7 +363,31 @@ export function createPolicy({ config, provider, logger, now = () => Date.now(),
               reqToolsCount: Array.isArray(req.tools) ? req.tools.length : 0, tier: plan.tier, task: plan.task
             });
             if (b) { why.push(`${s.provider}:${s.model} (${b})`); continue; }
-            spec = s; at = l; break;
+            spec = s; at = l;
+            // Optional server-side diagnostic only. Never dispatch another model,
+            // change the selected spec, or pass prompt/account data to the observer.
+            if (shadow && typeof shadow.onDecision === 'function' && !req.signal?.aborted
+                && !plan.sensitive && !plan.movoScoped && ['max', 'ultra'].includes(plan.tier)
+                && attachments.length === 0 && !req.tools?.length) {
+              try {
+                const eligible = candidates.filter(candidate => {
+                  const key = `${candidate.provider}:${candidate.model}:${candidate.effort}`;
+                  return !tried.has(key) && !unavailableGateways.has(candidate.provider)
+                    && (ignoreCooldowns || (failureCooldowns.get(key) || 0) <= now())
+                    && !excluded.has(`${candidate.provider}:${candidate.model}`)
+                    && !blocker(candidate, { sensitive: plan.sensitive, attachments,
+                      inputTokens, level: l, left, minOut: minTokens, reqToolsCount: 0,
+                      tier: plan.tier, task: plan.task });
+                }).map(({provider, model, effort}) => ({provider, model, effort: effort ?? null}));
+                const selected = {provider:s.provider,model:s.model,effort:s.effort ?? null};
+                const decision = rankShadow({eligible,selected,reports:shadow.reports,
+                  publicKey:shadow.publicKey,profile:shadow.profile,revision:shadow.revision,
+                  task:plan.task,tier:plan.tier,paidQuick:plan.paidQuick===true,now:now()});
+                // An asynchronous observer must not block or reject the generation.
+                Promise.resolve(shadow.onDecision({selected,decision,level:l})).catch(()=>{});
+              } catch { /* shadow diagnostics fail closed */ }
+            }
+            break;
           }
         }
         // Free Quick may use GPT-6 Luna only after every eligible free candidate across the allowed levels failed.
@@ -323,14 +399,14 @@ export function createPolicy({ config, provider, logger, now = () => Date.now(),
             minOut: minTokens, reqToolsCount: Array.isArray(req.tools) ? req.tools.length : 0,
             tier: plan.tier, task: plan.task
           });
-          if (!b && (cooldownUntil <= now() || ignoreCooldowns) && !excluded.has('openrouter:openai/gpt-6-luna')) {
+          if (!unavailableGateways.has(candidate.provider) && !b && (cooldownUntil <= now() || ignoreCooldowns) && !excluded.has('openrouter:openai/gpt-6-luna')) {
             spec = candidate;
             at = quickLunaFallback.level;
           }
         }
         // No other model left after a brief outage: the same one once more,
         // after a short wait (bounded by MAX_RETRIES).
-        if (!spec && lastFailed && !sameRetried && calls <= r.maxRetries) {
+        if (!spec && lastFailed && !unavailableGateways.has(lastFailed.spec.provider) && !sameRetried && calls <= r.maxRetries) {
           sameRetried = true;
           spec = lastFailed.spec; at = lastFailed.level;
           logger.info('retrying the same model once', { provider: spec.provider, waitMs: retryWaitMs });
@@ -359,17 +435,20 @@ export function createPolicy({ config, provider, logger, now = () => Date.now(),
         if (at < level) logger.info('downgraded to a compatible configured route', { from: level, to: at });
 
         const started = now();
-        const normalMaxTokens = Math.max(r.maxTokens[at], plan.lunaPrimary ? plan.maxTokens : 0, minTokens);
-        const boundedMaxTokens = Number.isSafeInteger(requestedMaxTokens) && requestedMaxTokens >= 64
-          ? Math.min(normalMaxTokens, requestedMaxTokens) : normalMaxTokens;
-        const callMaxTokens = boundedMaxTokens;
+        const configuredMaxTokens = Number.isSafeInteger(r.maxTokens?.[at]) ? r.maxTokens[at] : 0;
+        const normalMaxTokens = Math.max(configuredMaxTokens, plan.lunaPrimary ? plan.maxTokens : 0, minTokens);
+        const callMaxTokens = Number.isSafeInteger(requestedMaxTokens) && requestedMaxTokens > 0
+          ? (normalMaxTokens > 0 ? Math.min(normalMaxTokens, requestedMaxTokens) : requestedMaxTokens)
+          : normalMaxTokens;
         let reservation = null;
         let result;
         try {
           reservation = reserveTokens
             ? await reserveTokens({ inputTokens, maxTokens: callMaxTokens, spec, request: req })
             : null;
-          result = await provider.generate({ ...req, task: plan.task, route: spec, maxTokens: callMaxTokens, sensitive: plan.sensitive === true,
+          const generationRequest = { ...req, spendHooks, spendTier: plan.tier, task: plan.task, route: spec, sensitive: plan.sensitive === true,
+            ...(Number.isSafeInteger(callMaxTokens) && callMaxTokens > 0 ? { maxTokens: callMaxTokens } : {}) };
+          result = await provider.generate({ ...generationRequest,
             disableFallback: r.quickNemotronOnly === true && plan.tier === 'nasrinai' && plan.paidQuick !== true });
           if (reservation && settleTokens) {
             const hasUsage = Number.isFinite(result.inputTokens) && Number.isFinite(result.outputTokens);
@@ -432,6 +511,33 @@ export function createPolicy({ config, provider, logger, now = () => Date.now(),
           // up. Those calls count against MAX_RETRIES too (1 call + MAX_RETRIES
           // more), and none of those models is tried again as a candidate.
           const attempts = err.attempts?.length ? err.attempts : [{ provider: spec.provider, model: spec.model, effort: spec.effort }];
+          // Auth failures generally affect the gateway account. A 402 can be
+          // model-specific ("no credits on this route"), so require two distinct
+          // models with the same failure class before treating it as shared.
+          // Do not combine a 503 on one model with a 402 on another.
+          const upstreamStatus = Number.isInteger(err.status) ? err.status : null;
+          const failureClass = [401, 403].includes(upstreamStatus) ? 'auth'
+            : upstreamStatus === 402 ? 'payment'
+              : upstreamStatus === 429 ? 'rate_limit'
+                : upstreamStatus !== null && upstreamStatus >= 500 ? 'server' : null;
+          // A 429 from OpenRouter's :free variants is the free tier's own limit (per model or
+          // per day); it says nothing about paid routes. Counting it as a gateway outage skipped
+          // the designed GPT-6 Luna fallback for free Quick (production, 2026-12-04).
+          const freeTierLimit = failureClass === 'rate_limit'
+            && attempts.every((a) => /:free$/i.test(a.model || ''));
+          if (failureClass && !freeTierLimit && spec.provider === 'openrouter'
+            && attempts.every((a) => a.provider === spec.provider)) {
+            const gatewayKey = spec.provider + ':' + failureClass;
+            const models = gatewayFailureModels.get(gatewayKey) || new Set();
+            models.add(spec.model);
+            gatewayFailureModels.set(gatewayKey, models);
+            if (failureClass === 'auth' || models.size >= 2) {
+              unavailableGateways.add(spec.provider);
+              logger.warn('AI gateway unavailable this turn; skipping its remaining models', {
+                provider: spec.provider, kind: err.kind, status: upstreamStatus
+              });
+            }
+          }
           if (failureCooldownMs > 0) {
             const until = now() + (err.kind === 'config' ? CONFIG_COOLDOWN_MS : Math.min(300_000, Math.max(1_000, failureCooldownMs)));
             for (const attempt of attempts) {
@@ -440,12 +546,25 @@ export function createPolicy({ config, provider, logger, now = () => Date.now(),
             }
           }
           calls += attempts.length;
-          // Quick/guest may walk the explicitly free candidate pool (OpenRouter first,
-          // then allowlisted free providers, then the approved emergency model).
-          // Keep this bounded to candidates configured at the active level; other
-          // tiers retain the normal retry cap.
-          const quickOpenRouterAttemptLimit = r.quickNemotronOnly && plan.tier === 'nasrinai' && plan.paidQuick !== true
-            ? Math.max(1, (r.levels[at] || []).filter((candidate) => candidate.provider === 'openrouter' || (r.freeModels?.[candidate.provider] || []).includes(candidate.model)).length)
+          if (plan.tier === 'nasrinai' && plan.paidQuick !== true
+            && !plan.movoScoped && spec.provider === 'openrouter'
+            && ([404, 429].includes(upstreamStatus)
+              || (upstreamStatus === null && RETRYABLE.has(err.kind)))) {
+            for (const attempt of attempts) {
+              if (attempt.provider !== 'openrouter' || !/:free$/i.test(attempt.model || '')) continue;
+              failedQuickOpenRouterModels.add(attempt.model);
+              if ([404, 429].includes(upstreamStatus)) confirmedQuickOpenRouterFailures.add(attempt.model);
+            }
+          }
+          // The real Quick/guest candidate pool includes live-discovered,
+          // separately allowlisted direct free providers. Counting only the
+          // static ROUTE_LEVEL_n entries can exhaust retries on stale OpenRouter
+          // models before reaching a healthy direct provider. Use the *eligible*
+          // distinct pool size, still capped at 24 attempts and the shared
+          // failover deadline. Paid plans keep the operator's normal retry cap.
+          const quickOpenRouterAttemptLimit = plan.tier === 'nasrinai'
+            && plan.paidQuick !== true && quickFreePoolSize > 0
+            ? Math.max(failoverLimit, Math.min(24, quickFreePoolSize))
             : failoverLimit;
           if (calls > quickOpenRouterAttemptLimit || now() - runStarted > failoverBudgetMs) throw Object.assign(err, { level: at });
           // Failover: same level, next candidate (privacy and budget rules still apply).
@@ -455,7 +574,7 @@ export function createPolicy({ config, provider, logger, now = () => Date.now(),
           // A refused request ('config') will not succeed on the same model: never retry it there.
           lastFailed = err.kind !== 'config' && attempts.every((a) => a.provider === spec.provider) ? { spec, level: at } : null;
           await onFailure({ spec, level: at, error: err, latencyMs: now() - started, outcome: err.kind === 'timeout' ? 'timeout' : 'provider_error', reservationId: reservation?.id || null, spendReservationId: err.spendReservationId || null });
-          logger.warn('model failed, trying the next one', { kind: err.kind, provider: spec.provider });
+          logger.warn('model failed, trying the next one', { kind: err.kind, provider: spec.provider, status: Number.isInteger(err.status) ? err.status : null });
           level = at;
         }
       }

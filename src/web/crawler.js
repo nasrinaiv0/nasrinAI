@@ -3,6 +3,7 @@ import { readLink, checkUrl } from './read-link.js';
 import { parseRobots } from '../connect/site-knowledge.js';
 import { PROGRAMMING_DOC_HOSTS } from '../knowledge/programming-context.js';
 import { analyzeRagQuery, rerankHybridCandidates } from '../knowledge/rag-orchestrator.js';
+import { looksSecret } from '../knowledge/secrets.js';
 
 const MAX_PAGE_CHARS = 20000;
 const MAX_LINKS = 40;
@@ -10,6 +11,7 @@ const MAX_MEDIA = 30;
 const nowIso = () => new Date().toISOString();
 const hash = (s) => createHash('sha256').update(String(s || '')).digest('hex');
 const decode = (s) => String(s || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+const hostFilters = (hosts) => hosts.map((host) => 'url.ilike.' + encodeURIComponent('https://' + host + '/') + '*').join(',');
 
 export function extractWebAssets(html, baseUrl) {
   const links = new Set();
@@ -137,7 +139,7 @@ export function createWebCrawler({ store, readLinkImpl = readLink, logger = null
     }
     // Filter trusted hosts in PostgREST before applying the limit. Otherwise unrelated
     // recent crawler rows can starve official docs and make a run appear empty.
-    const officialHostFilter = PROGRAMMING_DOC_HOSTS.map((host) => 'url.ilike.*' + host + '*').join(',');
+    const officialHostFilter = hostFilters(PROGRAMMING_DOC_HOSTS);
     const pages = await store.request('GET', 'web_crawl_pages?select=url,title,text_content,content_hash,fetched_at&or=(' + officialHostFilter + ')&order=fetched_at.desc&limit=' + Math.max(1, Math.min(50, Number(limit) || 5)));
     const totals = { enabled: true, indexed_pages: 0, indexed_chunks: 0, skipped_unchanged: 0, embedding_failures: 0 };
     const maxEmbeddings = Math.max(1, Math.min(10, Number(process.env.SEMANTIC_MAX_EMBEDDINGS_PER_RUN) || 10));
@@ -222,6 +224,7 @@ export function createWebCrawler({ store, readLinkImpl = readLink, logger = null
   async function search(query, { limit = 5, allowedHosts = null } = {}) {
     const startedAt = now();
     const analysis = analyzeRagQuery(query);
+    if (!analysis.terms.length || analysis.sensitive || looksSecret(query)) return [];
     const boundedLimit = Math.max(1, Math.min(10, Number(limit) || 5));
     const allowedHostList = allowedHosts === null ? null : [...new Set([...allowedHosts]
       .map((host) => String(host || '').toLowerCase())
@@ -263,7 +266,8 @@ export function createWebCrawler({ store, readLinkImpl = readLink, logger = null
       if (!tokens.length) return [];
       const or = [...new Set(tokens)].map((word) => 'text_content.ilike.*' + encodeURIComponent(word) + '*').join(',');
       const fetchLimit = Math.max(10, Math.min(100, boundedLimit * 10));
-      const rows = await store.request('GET', 'web_crawl_pages?select=url,title,text_content,media,fetched_at&or=(' + or + ')&order=fetched_at.desc&limit=' + fetchLimit);
+      const filter = allowedHostList ? 'and=(or(' + hostFilters(allowedHostList) + '),or(' + or + '))' : 'or=(' + or + ')';
+      const rows = await store.request('GET', 'web_crawl_pages?select=url,title,text_content,media,fetched_at&' + filter + '&order=fetched_at.desc&limit=' + fetchLimit);
       const hosts = allowedHostList ? new Set(allowedHostList) : null;
       const candidates = [];
       for (const row of Array.isArray(rows) ? rows : []) {

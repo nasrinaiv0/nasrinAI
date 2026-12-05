@@ -47,7 +47,28 @@ export const SECRET_KEY = `nss_cccccccccccc_${SECRET}`;
 export const USER_TOKEN = 'header.payload.signature';
 
 // Most tests are not about the Terms gate; the legal tests turn it on.
-export const testConfig = (env = {}) => loadConfig({ NODE_ENV: 'test', GUEST_SESSION_SECRET: GUEST_SECRET, LEGAL_REQUIRE_TERMS: 'false', ...env });
+// Limits are explicit, as production sets them in Vercel, so tests check real limits.
+export const testConfig = (env = {}) => loadConfig({
+  NODE_ENV: 'test',
+  GUEST_SESSION_SECRET: GUEST_SECRET,
+  LEGAL_REQUIRE_TERMS: 'false',
+  MESSAGE_MAX_CHARS: '4000',
+  AI_HISTORY_CHARS: '12000',
+  JSON_MAX_BODY_BYTES: '16384',
+  ...Object.fromEntries([[1, 700, 6000], [2, 1000, 10000], [3, 1600, 16000], [4, 2400, 24000], [5, 3200, 32000]].flatMap(([level, reply, history]) => [
+    [`ROUTE_LEVEL_${level}_MAX_REPLY_TOKENS`, String(reply)],
+    [`ROUTE_LEVEL_${level}_HISTORY_CHARS`, String(history)]
+  ])),
+  FILE_REPLY_MIN_TOKENS: '5500',
+  PLANNING_COUNCIL_MAX_TOKENS_PER_CALL: '700',
+  PLANNING_COUNCIL_MAX_CALLS: '2',
+  PLANNING_COUNCIL_CONTEXT_CHARS: '9000',
+  PLANNING_COUNCIL_OUTPUT_CHARS: '10000',
+  CODING_PIPELINE_MAX_STAGE_CALLS: '5',
+  CODING_PIPELINE_CONTEXT_CHARS: '24000',
+  CODING_PIPELINE_REVIEW_MAX_TOKENS: '2400',
+  ...env
+});
 
 // A logger that keeps lines in memory, so tests can check what was logged.
 export function memoryLogger() {
@@ -70,7 +91,7 @@ export function seededStore() {
 }
 
 // The real app wiring, with in-memory storage and a fake sign-in check.
-export function buildTestApp({ store = seededStore(), verifyUser, extraRoutes = [], logger = memoryLogger(), env = {}, provider = null, speechEngine = null, realtime = null, geminiRealtime = null, openRouterClient = null, auth = null, payments = null, webSearch = null, readLinkImpl, imageProvider = null, imageBackup = null, videos = null, connectorCall = null, facebookFetch = null, settings = null, notices = null, storageFetch = null, semanticCache = null, researchReadLink = null, citeReadLink = null, citeFetch = null, iconReadLink = null, iconReadBytes = null, nccMeta = null, elevenlabs = null, videoStudioExporter = null, extraTools = [], codeWorkspace = null, chatNow = null } = {}) {
+export function buildTestApp({ store = seededStore(), verifyUser, extraRoutes = [], logger = memoryLogger(), env = {}, provider = null, speechEngine = null, realtime = null, geminiRealtime = null, openRouterClient = null, auth = null, payments = null, webSearch = null, readLinkImpl, imageProvider = null, imageBackup = null, videos = null, connectorCall = null, facebookFetch = null, settings = null, notices = null, storageFetch = null, semanticCache = null, researchReadLink = null, citeReadLink = null, citeFetch = null, iconReadLink = null, iconReadBytes = null, nccMeta = null, elevenlabs = null, videoStudioExporter = null, extraTools = [], codeWorkspace = null, chatNow = null, chatOverrides = {}, codeRunner = null } = {}) {
   const config = testConfig(env);
   const deletedUsers = [];
   const users = verifyUser ?? (async (t) => (t === USER_TOKEN ? { id: 'user-1' } : null));
@@ -84,7 +105,9 @@ export function buildTestApp({ store = seededStore(), verifyUser, extraRoutes = 
   // Production always puts the router in front of the providers; so do tests.
   // The one test provider stands in for every provider key.
   const raw = provider;
-  provider = raw ? createRouter({ providers: { openai: raw, local: raw, fake: raw }, config, logger }) : null;
+  // Test-only OpenRouter catalog fixture for MOVO's pinned-model integration test.
+  if (raw && env.OPENROUTER_API_KEY) raw.listModelsForTask = async () => ['openai/gpt-6-luna'];
+  provider = raw ? createRouter({ providers: { openai: raw, openrouter: raw, local: raw, fake: raw }, config, logger }) : null;
   const models = createModelCatalog({ provider, config, logger });
   const legal = createLegal({ store, config, logger, deleteAuthUser: async (id) => { deletedUsers.push(id); } });
   const policy = provider && config.ai.routing.mode === 'smart'
@@ -104,13 +127,13 @@ export function buildTestApp({ store = seededStore(), verifyUser, extraRoutes = 
   const tools = config.tools.enabled ? connectors.toolbox : null;
   const confirmations = tools ? createConfirmations({ secret: config.guestSecret, store, tools, conversations, logger }) : null;
   const research = config.research.enabled ? createResearch({ store, limiter, library, webAnswers: createWebAnswers({ store, logger }), usageLog, provider, webSearch, config, logger, ...(researchReadLink ? { readLinkImpl: researchReadLink } : {}) }) : null;
-  const chat = createChat({ ...(chatNow ? { now: chatNow } : {}), codeWorkspace, conversations, limiter, uploads, webAnswers: createWebAnswers({ store, logger }), usageLog, provider, models, coding, plans, policy, legal, webSearch, tools, confirmations, knowledge, memory, library, projects, storage, founder, productKnowledge, prices, budget: reasoningBudget, semanticCache, ...(readLinkImpl ? { readLinkImpl } : {}), config, logger });
+  const chat = createChat({ ...(chatNow ? { now: chatNow } : {}), codeWorkspace, conversations, limiter, uploads, webAnswers: createWebAnswers({ store, logger }), usageLog, provider, models, coding, plans, policy, legal, webSearch, tools, confirmations, knowledge, memory, library, projects, storage, founder, productKnowledge, prices, budget: reasoningBudget, semanticCache, ...(readLinkImpl ? { readLinkImpl } : {}), config, logger, ...chatOverrides });
   const images = createImages({ store, conversations, limiter, usageLog, imageProvider, backup: imageBackup, plans, budget: createBudget({ store, config, logger, kind: 'image' }), provider, policy, price: 0.0336, legal, config, logger });
   const facebook = config.facebook ? createFacebook({ config, store, chat, conversations, logger, ...(facebookFetch ? { fetchImpl: facebookFetch } : {}) }) : null;
   const voice = createVoice({ engine: speechEngine, conversations, limiter, usageLog, budget: reasoningBudget, config, logger });
   const app = createApp({
     config, logger, gateway,
-    routes: buildRoutes({ config, gateway, store, limiter, usageLog, conversations, chat, provider, models, voice, realtime, geminiRealtime, openRouterClient, auth, plans, payments, images, videos, elevenlabs, videoStudioExporter, legal, connectors: connectors.manage, confirmations, facebook, hooks: connectors.routes, knowledge, memory, settings, notices, library, projects, ncc, storage, uploads, research, cite: createCite({ limiter, ...(citeReadLink ? { readLinkImpl: citeReadLink } : {}), ...(citeFetch ? { fetchImpl: citeFetch } : {}) }), siteIcons: createSiteIcons({ ...(iconReadLink ? { readLinkImpl: iconReadLink } : {}), ...(iconReadBytes ? { readBytesImpl: iconReadBytes } : {}) }), budget: reasoningBudget, logger }).concat(extraRoutes),
+    routes: buildRoutes({ config, gateway, store, limiter, usageLog, conversations, chat, provider, models, voice, realtime, geminiRealtime, openRouterClient, auth, plans, payments, images, videos, elevenlabs, videoStudioExporter, legal, connectors: connectors.manage, confirmations, facebook, hooks: connectors.routes, knowledge, memory, settings, notices, library, projects, ncc, storage, uploads, research, codeRunner, cite: createCite({ limiter, ...(citeReadLink ? { readLinkImpl: citeReadLink } : {}), ...(citeFetch ? { fetchImpl: citeFetch } : {}) }), siteIcons: createSiteIcons({ ...(iconReadLink ? { readLinkImpl: iconReadLink } : {}), ...(iconReadBytes ? { readBytesImpl: iconReadBytes } : {}) }), budget: reasoningBudget, logger }).concat(extraRoutes),
     clientIp: (req) => clientIpFrom(req, config.trustProxyHops)
   });
   return { app, store, logger, config, limiter, usageLog, conversations, provider, models, plans, storage, deletedUsers };

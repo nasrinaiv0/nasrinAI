@@ -73,6 +73,12 @@ Details are never written by an AI model.
 - Book chapters and theses use the same formats as articles with their own
   container; style manuals have many more special cases than these.
 
+## Python version (optional)
+
+With `PY_CITE=true` the lookup runs in the Python function `/api/py/cite` first (`docs/python-ai.md`, phase 2a).
+It follows the same rules and sends the same data (only the page address or DOI, to the site and/or Crossref);
+when it cannot answer, the JavaScript lookup above runs. Nothing is stored.
+
 ## Tests
 
 `test/cite.test.js`:

@@ -1,9 +1,9 @@
 # Unified User Dashboard & AI Workforce Architecture
 
-**Status:** Proposed architecture and implementation contract; not evidence of implementation  
-**Owner surface:** `dashboard.nasrinai.com`  
-**Repository:** `nasrinaiv0/nasrinAI`  
-**Last updated:** 2026-10-30  
+- **Status:** Proposed architecture and implementation contract; not evidence of implementation
+- **Owner surface:** `dashboard.nasrinai.com`
+- **Repository:** `nasrinaiv0/nasrinAI`
+- **Last updated:** 2026-10-30
 **Scope:** User dashboard, NasrinAI product workspaces, custom AI professions, workflow automation, CRM grid, testing/preview/deployment, usage, billing, and security.
 
 > This document defines the target architecture. Existing code, database schema, route contracts, subscriptions, and deployment configuration must be audited before implementation. Reuse existing services when they satisfy the contract. Do not infer that a listed feature exists merely because it appears here.

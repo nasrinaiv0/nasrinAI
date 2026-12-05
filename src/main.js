@@ -4,6 +4,8 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './http/app.js';
+import { useRemoteReader } from './web/read-link.js';
+import { createPythonCite, createPythonReader } from './web/py-ai.js';
 import { createOwnerConsole } from './owner-console.js';
 import { createStatic } from './http/static.js';
 import { createGateway } from './gateway/index.js';
@@ -31,6 +33,7 @@ import { createVideoStudioExporter } from './video-studio-export.js';
 import { createVideoStudioRenderWorker } from './video-studio-render-worker.js';
 import { createPayMongo } from './payments/paymongo.js';
 import { createPolicy } from './ai/policy.js';
+import { createBudget } from './ai/budget.js';
 import { createWebSearch } from './web/search.js';
 import { createGoogleWebSearch } from './web/google-search.js';
 import { createGeminiImage, createOpenAIImage, createOpenRouterImage } from './ai/image.js';
@@ -113,6 +116,11 @@ function createSemanticCacheClient({ url, secretKey, fetchImpl = fetch }) {
 // Wires the real dependencies together. Tests call createApp with fakes instead.
 export function buildApp({ config, logger }) {
   for (const w of config.warnings || []) logger.error('setting ignored', { problem: w });
+  // Optional Python link reader (ADR-005); the JavaScript reader stays the fallback.
+  const pythonReaderConfig = config.web?.python || config.web?.pythonPagePreviews;
+  const pythonReader = pythonReaderConfig ? createPythonReader({ ...pythonReaderConfig, logger }) : null;
+  useRemoteReader(config.web?.python ? pythonReader : null);
+  const pagePreviews = createPagePreviews({ remotePreview: config.web?.pythonPagePreviews ? pythonReader.pagePreview : undefined });
   let store;
   let verifyUser = null;
   if (config.supabaseUrl) {
@@ -164,8 +172,10 @@ export function buildApp({ config, logger }) {
   const admin = config.supabaseUrl ? createSupabaseAdmin({ url: config.supabaseUrl, serviceKey: config.supabaseSecretKey }) : null;
   const legal = createLegal({ store, config: effective, logger, deleteAuthUser: admin ? (id) => admin.deleteUser(id) : null });
   const payments = config.paymongo ? createPayMongo(config.paymongo) : null;
+  // Shared USD ledger for model calls (AI_BUDGET_* in Vercel; migration 025).
+  const reasoningBudget = createBudget({ store, config: effective, logger });
   const policy = provider && config.ai.routing.mode === 'smart'
-    ? createPolicy({ config: effective, provider, logger })
+    ? createPolicy({ config: effective, provider, budget: reasoningBudget, logger })
     : null;
   const googleWebSearch = config.web.googleApiKey && config.web.googleEngineId
     ? createGoogleWebSearch({ apiKey: config.web.googleApiKey, engineId: config.web.googleEngineId })
@@ -250,7 +260,7 @@ export function buildApp({ config, logger }) {
   const crawler = config.supabaseUrl ? createWebCrawler({ store, logger, embedder }) : null;
   const crawlerKnowledgeIndexer = config.supabaseUrl ? createCrawlerKnowledgeIndexer({ store, logger, platformTenantId: PLATFORM_TENANT_ID }) : null;
   const research = config.research?.enabled ? createResearch({ store, limiter, library, webAnswers: createWebAnswers({ store, logger }), usageLog, provider, webSearch, crawler, config: effective, logger }) : null;
-  const chat = createChat({ conversations, limiter, uploads, mcp, codeWorkspace: github.workspace, webAnswers: createWebAnswers({ store, logger }), usageLog, provider, models, coding, plans, policy, semanticCache, legal, webSearch, tools, confirmations, knowledge, memory, communityLearning, crawler, library, projects, storage, founder, productKnowledge, config: effective, logger });
+  const chat = createChat({ budget: reasoningBudget, conversations, limiter, uploads, mcp, codeWorkspace: github.workspace, webAnswers: createWebAnswers({ store, logger }), usageLog, provider, models, coding, plans, policy, semanticCache, legal, webSearch, tools, confirmations, knowledge, memory, communityLearning, crawler, library, projects, storage, founder, productKnowledge, config: effective, logger });
   const facebook = config.facebook ? createFacebook({ config: effective, store, chat, conversations, logger }) : null;
   if (facebook) logger.info('messenger on');
   const sp = config.ai.speech;
@@ -285,7 +295,7 @@ export function buildApp({ config, logger }) {
     logger,
     gateway,
     ownerConsole: createOwnerConsole({ config: effective, verifyUser, store, limiter, clientIp: (req) => clientIpFrom(req, config.trustProxyHops), logger, openrouterManagementKey: process.env.OPENROUTER_MANAGEMENT_KEY || process.env.OPENROUTER_MANAGEMENT_API_KEY || '', openrouterApiKey: config.ai.openrouterApiKey || process.env.OPENROUTER_API_KEY || '' }),
-    routes: buildRoutes({ config: effective, gateway, store, limiter, usageLog, conversations, chat, provider, models, voice, openRouterClient, realtime: createRealtime({ apiKey: config.ai.openaiApiKey }), geminiRealtime: createGeminiRealtime({ apiKey: config.ai.geminiApiKey }), auth, plans, payments, images, videos, legal, connectors: connectors.manage, confirmations, facebook, hooks: [...connectors.routes, ...github.routes, ...google.routes], knowledge, memory, settings, library, projects, ncc, storage, uploads, videoStudioAssets, research, crawler, crawlerKnowledgeIndexer, cite: createCite({ limiter }), siteIcons: createSiteIcons(), pagePreviews: createPagePreviews(), youtubeSearch: createYouTubeSearch({ apiKey: process.env.YOUTUBE_DATA_API_KEY }), imageSearch: createImageSearch(), connect, integrations, transcription, pdfOcr, elevenlabs, videoStudioExporter, videoStudioRenderWorker, logger }),
+    routes: buildRoutes({ config: effective, gateway, store, limiter, usageLog, conversations, chat, provider, models, voice, openRouterClient, realtime: createRealtime({ apiKey: config.ai.openaiApiKey }), geminiRealtime: createGeminiRealtime({ apiKey: config.ai.geminiApiKey }), auth, plans, payments, images, videos, legal, connectors: connectors.manage, confirmations, facebook, hooks: [...connectors.routes, ...github.routes, ...google.routes], knowledge, memory, settings, library, projects, ncc, storage, uploads, videoStudioAssets, research, crawler, crawlerKnowledgeIndexer, codeRunner: config.tools.runCode ? agentTools.find((tool) => tool.name === 'run_code') || null : null, cite: createCite({ limiter, remote: config.web?.pythonCite ? createPythonCite({ ...config.web.pythonCite, logger }) : null }), siteIcons: createSiteIcons(), pagePreviews, youtubeSearch: createYouTubeSearch({ apiKey: process.env.YOUTUBE_DATA_API_KEY }), imageSearch: createImageSearch(), connect, integrations, transcription, pdfOcr, elevenlabs, videoStudioExporter, videoStudioRenderWorker, logger }),
     serveStatic: createStatic(PUBLIC_DIR),
     clientIp: (req) => clientIpFrom(req, config.trustProxyHops),
     regionalAnalytics
