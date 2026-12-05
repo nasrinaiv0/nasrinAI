@@ -289,3 +289,7 @@ Changes in this follow-up:
 - Implementation phases: repository/schema audit; dashboard foundation; projects/configuration registry; AI Workforce Builder; workflow runtime + CRM; product/API integrations; usage/billing; production readiness.
 - Naming risk to resolve during audit: existing docs distinguish NasrinAI Connect (website/widget integrations) from NCC/Nasrin Client Connect (CRM/client management/automation). Do not silently rename or merge these products.
 - Validation: documentation-only change. No code, migrations, production configuration, tests, deployment, or feature completion verified by this change. Audit repository contracts and existing schema before implementation.
+
+## Historical audit ledger
+
+The [master change ledger](engineering/MASTER_CHANGE_LEDGER.md) preserves the dated October 30 monitoring and release evidence.
