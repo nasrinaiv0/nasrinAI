@@ -1099,6 +1099,7 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
         let repairs = 0;
         let outOfTime = false;
         for (let round = 1; round <= toolRounds; round++) {
+          if (opts.signal?.aborted) throw new ProviderError('stopped', 'stopped by the person');
           if (!run.result.toolCalls?.length) {
             // Automatic failure detection: the model wants to finish while the
             // last check it ran failed in a way code can fix. Send it back once
@@ -1134,6 +1135,7 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
           const results = new Array(calls.length);
           const roundChecks = [];
           const runCall = async (c, index) => {
+            if (opts.signal?.aborted) throw new ProviderError('stopped', 'stopped by the person');
             let content;
             const toolStage = toolStageOf(c.name);
             const toolInfo = reg.get?.(c.name);
@@ -1146,7 +1148,7 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
             }
             if (toolStage) stage(toolStage);
             try {
-              const out = await reg.run(caller, c.name, c.arguments, { conversationId: conv.id, deadline: requestStartedAt + TURN_TIME_LIMIT_MS });
+              const out = await reg.run(caller, c.name, c.arguments, { conversationId: conv.id, deadline: requestStartedAt + TURN_TIME_LIMIT_MS, signal: opts.signal });
               if (reg.mediaOf) toolMedia.push(...reg.mediaOf(c.name, out));
               if (c.name === 'google_maps_explore' && out && ['map', 'places', 'directions'].includes(out.type) && mapResults.length < 4) {
                 // Keep only bounded, display-safe fields. Provider keys and raw responses never enter metadata.
@@ -1167,6 +1169,7 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
               if (chip) { prChips.set(chip.key, chip.line); ownChips.add(chip.line); }
               content = JSON.stringify(out);
             } catch (err) {
+              if (opts.signal?.aborted) throw new ProviderError('stopped', 'stopped by the person');
               if (err instanceof ToolError && err.code === 'needs_confirmation' && confirmations && opts.confirm !== false && !pending) {
                 // Not run: the person decides, on a card the page shows.
                 pending = await confirmations.create(caller, { name: c.name, args: c.arguments, conversationId: conv.id });
@@ -1187,6 +1190,7 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
             await Promise.all(together.map(async (k) => { results[k] = await runCall(calls[k], k); }));
             i += together.length;
           }
+          if (opts.signal?.aborted) throw new ProviderError('stopped', 'stopped by the person');
           // The check that decides an automatic repair: a failed one wins.
           const checks = roundChecks.filter(Boolean);
           if (checks.length) lastCheck = [...checks].reverse().find((x) => x.failed) || checks.at(-1);
