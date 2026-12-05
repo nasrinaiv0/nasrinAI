@@ -1,3 +1,8 @@
+## Artifact workspace CI privacy contract correction — 2026-12-05
+
+- Exact-head CI at 2d37a413371737cfba257b5ff313903c76010fc0 reported 1,379 passed, one failed, one skipped. The only failure was test/page.test.js expecting the old privacy version 2026-12-04 in /v1/status; the legal notice and config intentionally use 2026-12-05. Dependency audit and database jobs passed.
+- Update the two status fixtures to the actual documented privacy version. Isolated rerun of page and legal tests: 47/47 passed; git diff --check passed. No runtime behavior, production setting, database or release gate changed. Fresh exact-head CI and preview required.
+
 ## Universal artifact workspace — persistence and file generation — 2026-12-05
 
 - Continue draft PR #759 from ede0bb0e3dcd7198896f0ed4b1cbdbc7e9abc23d. Reuse owner-scoped Library to save/reopen immutable JSON source-version snapshots explicitly (12 versions; 200,000-character total). Project snapshot saves fail closed until atomic linking; no migration or binary object storage.
