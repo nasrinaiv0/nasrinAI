@@ -200,16 +200,32 @@ body:not(.has-chat) #newChat { display: none; }
   animation: fade-in 220ms var(--glide) both;
 }
 .sheet {
+  --sheet-width: 32rem;
+  --sheet-auth-width: 28rem;
+  --sheet-library-width: 36rem;
+  --sheet-tall-height: 36rem;
+  --sheet-edge: clamp(1rem, 5dvh, 3rem);
+  --sheet-max-height: 86dvh;
+  --sheet-panel-padding: .75rem 1rem;
   position: fixed; z-index: 21; left: 0; right: 0; bottom: 0;
-  max-height: 86dvh; overflow-y: auto; overscroll-behavior: contain;
+  max-height: var(--sheet-max-height); overflow-y: auto; overscroll-behavior: contain;
   padding: 0.5rem 1.25rem max(1.4rem, env(safe-area-inset-bottom));
   background: var(--surface); border-radius: 1.5rem 1.5rem 0 0;
   box-shadow: 0 -24px 60px -30px rgba(0, 0, 0, 0.5);
   animation: sheet-up 460ms var(--spring) both;
 }
 @media (min-width: 40rem) {
-  .sheet { left: 50%; right: auto; bottom: auto; top: 12vh; width: 26rem; transform: translateX(-50%);
-    border-radius: 1.5rem; animation: sheet-in 380ms var(--spring) both; }
+  .sheet {
+    --sheet-max-height: calc(100dvh - 2 * var(--sheet-edge));
+    --sheet-panel-padding: .875rem 1.25rem;
+    left: 50%; right: auto; bottom: auto; top: var(--sheet-edge);
+    width: min(var(--sheet-width), calc(100vw - 2rem));
+    padding: .8rem 1.5rem 1.5rem;
+    transform: translateX(-50%);
+    border-radius: 1.5rem; animation: sheet-in 380ms var(--spring) both;
+  }
+  #signin { width: min(var(--sheet-auth-width), calc(100vw - 2rem)); }
+
   .history-list { list-style: none; margin: 0.2rem 0 0; padding: 0; }
 .history-item { display: flex; align-items: center; gap: 0.25rem; border-radius: 0.9rem; }
 .history-item.is-current { background: var(--paper); }
@@ -1535,7 +1551,7 @@ body.legal-page .brand { opacity: 1; transform: none; pointer-events: auto; }
 #plans {
   width: 100%;
   height: 86dvh;
-  max-height: none;
+  max-height: var(--sheet-max-height);
   box-sizing: border-box;
   overflow: hidden;
 }
@@ -1686,10 +1702,10 @@ body.legal-page .brand { opacity: 1; transform: none; pointer-events: auto; }
 @media (min-width: 40rem) {
   .settings-sheet,
   #plans {
-    width: 26rem;
-    height: 36rem;
+    width: min(var(--sheet-width), calc(100vw - 2rem));
+    height: min(var(--sheet-tall-height), var(--sheet-max-height));
   }
-  .settings-sheet { padding: 0.75rem; }
+  .settings-sheet { padding: var(--sheet-panel-padding); }
 }
 
 \n.plan-card .btn { margin-top: 0.8rem; width: 100%; }
@@ -2108,9 +2124,9 @@ html[data-theme="dark"] #pageSpace .space-cloud-logo { background-color: #09090B
 }
 @media (min-width: 40rem) {
   #history {
-    top: 7vh;
-    width: min(42rem, calc(100vw - 2rem));
-    height: 86dvh;
+    top: var(--sheet-edge);
+    width: min(var(--sheet-library-width), calc(100vw - 2rem));
+    height: var(--sheet-max-height);
     border-radius: 1.5rem;
   }
 }
@@ -2267,6 +2283,19 @@ html[data-theme="dark"] #pageSpace .space-cloud-logo { background-color: #09090B
   .dock { max-width: 56rem; padding-inline: clamp(1.25rem, 3vw, 2rem); }
   .welcome { max-width: 42rem; margin-inline: auto; }
   .sheet { max-width: calc(100vw - 2rem); }
+}
+
+/* Wider desktop dialogs retain a readable content width; narrow viewports
+   keep bottom sheets or constrained tablet dialogs with scrollable content. */
+@media (min-width: 70rem) {
+  .sheet {
+    --sheet-width: 38rem;
+    --sheet-auth-width: 30rem;
+    --sheet-library-width: 44rem;
+    --sheet-tall-height: 40rem;
+    --sheet-panel-padding: 1rem 1.5rem;
+    padding: 1rem 1.75rem 1.75rem;
+  }
 }
 
 /* Desktop workspace navigation. Existing controls remain the behavior source of truth. */
