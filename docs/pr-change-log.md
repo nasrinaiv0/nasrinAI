@@ -1,3 +1,8 @@
+## Chat interruption and retry recovery — 2026-12-05
+
+- Distinguish a failed request from a detected offline state. Show actionable reply recovery in the chat and keep server status, error code, and retry hints stable. Retry reuses the saved turn where known and retains edit and voice options. The server restores the original slash skill or professional when regenerating a saved turn.
+- Added HTTP regressions for the unavailable reply and restored skills. Syntax and focused chat and skill tests are part of verification. No provider, retention, permissions, or database changes.
+
 ## TypeScript runtime source baseline — 2026-12-05
 
 - Make TypeScript the editable source for executable Node, browser, script, and test files. Preserve existing runtime and deployment paths as generated artifacts. Generate the existing strict browser assets separately. Gate tests on source parity and keep generated tests as the only test entry points.

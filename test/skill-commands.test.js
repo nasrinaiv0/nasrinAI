@@ -56,3 +56,21 @@ test('the composer menu script is CSP-safe and loaded by the app', () => {
   assert.match(html, /<script src="\/slash-menu\.js" defer><\/script>/);
   for (const core of CORE) assert.match(js, new RegExp("'?" + core + "'?: '"), core + ' has a menu label');
 });
+
+test('retrying a saved turn reuses its slash skill and professional selection', async () => {
+  const provider = createFakeProvider();
+  const srv = await serve(buildTestApp({ provider }).app);
+  try {
+    for (const [message, expected] of [
+      ['/sql-query-writing list customers who ordered twice', /slash command \/sql-query-writing/],
+      ['/as-ceo should we open a second branch?', /\bCEO\b/]
+    ]) {
+      const sent = await postJson(srv.url + '/v1/chat', { message }, bearer(USER_TOKEN));
+      assert.equal(sent.status, 200);
+      const { conversation_id } = await sent.json();
+      const retry = await postJson(srv.url + '/v1/chat', { conversation_id, regenerate: true }, bearer(USER_TOKEN));
+      assert.equal(retry.status, 200);
+      assert.match(provider.calls.at(-1).system, expected);
+    }
+  } finally { await srv.close(); }
+});

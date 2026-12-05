@@ -65,7 +65,9 @@ so stopping cannot be used to get around limits.
 
 - `"regenerate": true` answers the last user message again; answers after it
   are deleted. Retry after an error uses the same path when the message was
-  saved, otherwise it resends.
+  saved, otherwise it resends. Retry and Regenerate resolve slash skills from
+  the saved turn. A failed request is reported as interrupted without making an
+  assumption about the device's internet connection.
 - `"edit_message_id"` must be the last user message: it and everything after
   it are deleted and the new text is answered.
 - Picture turns cannot be regenerated or edited this way (use the picture's
