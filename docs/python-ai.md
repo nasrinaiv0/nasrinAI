@@ -6,7 +6,7 @@ version as the fallback until the Python version is verified live.
 | Phase | Area | Status |
 |---|---|---|
 | 1 | Link reader + same-site crawl (`nasrinai_ai/web/read_link.py`, `api/py/read_link.py`) | Merged (#735). Off by default (`PY_LINK_READER`) |
-| 2 | Web search, citations, page previews (`src/web/*`) | 2a citations merged (#737). 2b preview metadata implemented behind `PY_PAGE_PREVIEWS`. Web search pending. |
+| 2 | Web search, citations, page previews (`src/web/*`) | 2a citations merged (#737). 2b preview metadata implemented behind `PY_PAGE_PREVIEWS`. OpenRouter JSON search implemented behind `PY_OPENROUTER_SEARCH`. Streaming pending. |
 | 3 | RAG: knowledge retrieval, embeddings, semantic cache (`src/knowledge`, `src/ai/embeddings.js`, `src/semanticCache.js`) | Planned |
 | 4 | Agents and tools: tool engine, MCP client, research agent (`src/tools`, `src/mcp`, `src/research*.js`) | Planned |
 | 5 | Model routing and orchestration: classify, policy, router, professional AI, planning council (`src/ai/*`) | Planned; needs the shared spend ledger from Python |
@@ -65,6 +65,29 @@ version as the fallback until the Python version is verified live.
 The internal link reader accepts `{"op":"preview","url":"…"}` and returns the final source URL and up to three candidate image URLs. Node keeps the public API, the preview cache, and image fetching and validation. If the Python response is unavailable or invalid, Node reads the page directly. Crawl and citation fallbacks also stay in JavaScript after a failed Python request.
 
 For a Vercel preview, configure that environment's `PY_AI_URL` and sensitive `PY_AI_SECRET`, then set `PY_PAGE_PREVIEWS=true`. Check an article with a preview image and verify that previewing still works when Python is unavailable. The flag defaults to off independently of the reader and citation flags. Set it to `false` to roll back the preview metadata change.
+
+## Phase 2 · OpenRouter JSON web search
+
+With `PY_OPENROUTER_SEARCH=true`, non-streaming OpenRouter web searches use
+`/api/py/openrouter_search`. The private Python function uses the existing
+`PY_AI_SECRET` gate and reads `OPENROUTER_API_KEY` from its environment. It builds
+the web-search tool request and returns the provider status, request ID and
+bounded JSON body. Node continues to select the model, validate citations,
+settle usage, and handle streaming search.
+
+Streaming and requests over 64 KiB use Node directly. Explicit pre-dispatch
+rejections can fall back to Node within the original OpenRouter deadline. A
+timeout, an ambiguous failure, or an oversized or invalid provider response does
+not replay the OpenRouter request. Invalid JSON success responses are recorded
+as provider errors. The existing optional Google fallback applies. No new query
+storage is introduced. Both transports check the provider request against
+`test/fixtures/openrouter-search-parity.json`.
+
+For Vercel Preview, configure that environment's `PY_AI_URL`, sensitive
+`PY_AI_SECRET`, and `OPENROUTER_API_KEY`, enable `PY_OPENROUTER_SEARCH`, then
+redeploy. Test a non-streamed search and confirm citations and usage are present.
+A streamed chat request uses Node even when the flag is enabled. Set
+`PY_OPENROUTER_SEARCH=false` and redeploy to roll back.
 
 ## Browser TypeScript
 

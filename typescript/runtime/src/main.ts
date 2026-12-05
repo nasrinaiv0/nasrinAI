@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './http/app.js';
 import { useRemoteReader } from './web/read-link.js';
-import { createPythonCite, createPythonReader } from './web/py-ai.js';
+import { createPythonCite, createPythonOpenRouterSearch, createPythonReader } from './web/py-ai.js';
 import { createOwnerConsole } from './owner-console.js';
 import { createStatic } from './http/static.js';
 import { createGateway } from './gateway/index.js';
@@ -184,7 +184,13 @@ export function buildApp({ config, logger }) {
   if (googleWebSearch?.available) logger.info('Google web search adapter ready');
   const openRouterSearchEnabled = Boolean(config.web.searchModel && config.ai.openrouterApiKey);
   const webSearch = openRouterSearchEnabled || googleWebSearch?.available
-    ? createWebSearch({ apiKey: openRouterSearchEnabled ? config.ai.openrouterApiKey : '', model: config.web.searchModel || 'openrouter/auto', googleSearch: googleWebSearch, baseUrl: 'https://openrouter.ai/api/v1', onTelemetry: openRouterTelemetry })
+    ? createWebSearch({
+      apiKey: openRouterSearchEnabled ? config.ai.openrouterApiKey : '',
+      model: config.web.searchModel || 'openrouter/auto',
+      googleSearch: googleWebSearch,
+      pythonSearch: config.web.pythonOpenRouterSearch ? createPythonOpenRouterSearch(config.web.pythonOpenRouterSearch) : null,
+      onTelemetry: openRouterTelemetry
+    })
     : null;
   if (webSearch) logger.info('web search ready', { primary: openRouterSearchEnabled ? 'openrouter' : 'google-fallback', fallback: googleWebSearch?.available ? 'google' : 'none' });
   if (policy) logger.info('smart routing on; provider billing is authoritative');
