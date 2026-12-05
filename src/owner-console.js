@@ -229,8 +229,8 @@ const panels = {
 
 function jsonError(res, head = false) { sendNotFound(res, head); }
 
-export function createOwnerConsole({ config, verifyUser, store = null, limiter = null, clientIp = () => '', now = () => Date.now(), logger = null, fetchImpl = globalThis.fetch, openrouterManagementKey = '', openrouterApiKey = '', googleSearchAnalytics = createGoogleSearchAnalytics({ fetchImpl }), frontierPublicKey = null }) {
-  const frontier = createOwnerFrontierStore({store,publicKey:evidencePublicKey(frontierPublicKey),now});
+export function createOwnerConsole({ config, verifyUser, store = null, limiter = null, clientIp = () => '', now = () => Date.now(), logger = null, fetchImpl = globalThis.fetch, openrouterManagementKey = '', openrouterApiKey = '', googleSearchAnalytics = createGoogleSearchAnalytics({ fetchImpl }), frontierPublicKey = null, frontierPreviousPublicKeys = [] }) {
+  const frontier = createOwnerFrontierStore({store,publicKey:evidencePublicKey(frontierPublicKey),previousPublicKeys:frontierPreviousPublicKeys,now});
   async function usageSince(since) {
     if (typeof store?.request !== 'function') return null;
     try {

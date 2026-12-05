@@ -1,7 +1,10 @@
 import {createPublicKey,sign,verify,createHash} from 'node:crypto';
 import {verifyHeldoutReport,wilsonInterval} from './heldout-evaluation.js';
+import {verifyEvaluationApproval} from '../ai/frontier-controlled.js';
 
 const VERSION='frontier-owner-evidence-v1';
+export const EVIDENCE_RETENTION_MS=90*86400000;
+const fingerprint=k=>createHash('sha256').update(k.export({format:'der',type:'spki'})).digest('hex');
 const ownerId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(v);
 const runId=v=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v);
 const whole=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
@@ -52,7 +55,7 @@ export function summarizeOwnerEvidence(bundles){
       if(seen.has(b.reportSignatures[i]))return;
       seen.add(b.reportSignatures[i]);
       const score=r.invalid===0&&r.infra===0?r.passed/r.count:null;
-      runs.push({...r,bundleId:b.id,recordedAt:b.createdAt,budget:b.budget,score,
+      runs.push({...r,bundleId:b.id,recordedAt:b.createdAt,budget:b.budget,signerFingerprint:b.signerFingerprint,signerStatus:b.signerStatus,score,
         confidence:score!==null&&r.kind==='provider'?wilsonInterval(r.passed,r.count):null,regression:null});
     });
   }
@@ -67,21 +70,26 @@ export function summarizeOwnerEvidence(bundles){
   return runs.reverse();
 }
 
-export function createOwnerFrontierStore({store,publicKey,now=Date.now}){
+export function createOwnerFrontierStore({store,publicKey,previousPublicKeys=[],now=Date.now}){
+  const previous=Array.isArray(previousPublicKeys)?previousPublicKeys.slice(0,4).map(evidencePublicKey).filter(Boolean):[];
+  const keys=[publicKey,...previous].filter(k=>k?.asymmetricKeyType==='ed25519');
   const configured=typeof store?.request==='function'&&publicKey?.asymmetricKeyType==='ed25519';
   const select='owner_id,bundle_id,evidence_json';
   return {
     configured,
-    async claim({owner,id}){
-      if(!configured||!ownerId(owner)||!runId(id))return false;
-      const rows=await store.request('POST','owner_frontier_claims?on_conflict=owner_id,approval_id&select=owner_id,approval_id',{
-        body:{owner_id:owner,approval_id:id},prefer:'resolution=ignore-duplicates,return=representation'});
-      return Array.isArray(rows)&&rows.length===1&&rows[0].owner_id===owner&&rows[0].approval_id===id;
+    async claimAttested({envelope,owner,tenantId,suite,revision}){
+      if(!configured||!ownerId(owner))return false;
+      const approval=verifyEvaluationApproval({envelope,publicKey,owner,tenantId,suite,revision,now:now()});
+      if(!approval)return false;
+      const digest=createHash('sha256').update(JSON.stringify(approval)).digest('hex');
+      return await store.request('POST','rpc/owner_frontier_claim_attested',{body:{
+        p_owner:owner,p_id:approval.id,p_tenant:tenantId,p_digest:digest,p_expires:new Date(approval.expires).toISOString()
+      }})===true;
     },
     async save(owner,envelope){
       if(!configured)return 'not_configured';
       const b=verifyOwnerEvidence({envelope,publicKey,owner,now:now()});
-      if(!b)return 'invalid';
+      if(!b||b.createdAt<now()-EVIDENCE_RETENTION_MS||b.reports.some(r=>r.at<now()-EVIDENCE_RETENTION_MS||r.kind!=='local-deterministic'))return 'invalid';
       const rows=await store.request('POST','owner_frontier_evidence?on_conflict=owner_id,bundle_id&select=owner_id,bundle_id',{
         body:{owner_id:owner,bundle_id:b.id,evidence_json:JSON.stringify(envelope)},prefer:'resolution=ignore-duplicates,return=representation'});
       if(Array.isArray(rows)&&rows.length===0)return 'duplicate';
@@ -97,8 +105,15 @@ export function createOwnerFrontierStore({store,publicKey,now=Date.now}){
       for(const row of rows){
         try{
           if(row.owner_id!==owner||typeof row.evidence_json!=='string'||Buffer.byteLength(row.evidence_json)>18000)continue;
-          const b=verifyOwnerEvidence({envelope:JSON.parse(row.evidence_json),publicKey,owner,now:now()});
-          if(b&&b.id===row.bundle_id)bundles.push(b);
+          const envelope=JSON.parse(row.evidence_json);
+          for(const key of keys){
+            const b=verifyOwnerEvidence({envelope,publicKey:key,owner,now:now()});
+            if(!b)continue;
+            if(b.id===row.bundle_id&&b.createdAt>=now()-EVIDENCE_RETENTION_MS&&b.reports.every(r=>r.at>=now()-EVIDENCE_RETENTION_MS&&r.kind==='local-deterministic')){
+              bundles.push({...b,signerFingerprint:fingerprint(key),signerStatus:fingerprint(key)===fingerprint(publicKey)?'active':'previous'});
+            }
+            break;
+          }
         }catch{/* Do not return invalid evidence or its contents. */}
       }
       return {status:'available',runs:summarizeOwnerEvidence(bundles),bundles:bundles.length,rejected:rows.length-bundles.length,

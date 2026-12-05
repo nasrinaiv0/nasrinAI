@@ -33,7 +33,10 @@ export function verifyEvaluationApproval({envelope,publicKey,owner,tenantId,suit
 // Trusted isolated operator harness only; no web endpoint dispatches this.
 const SYSTEM='Return only the requested answer. Do not use tools or external sources.';
 export async function runControlledEvaluation({envelope,publicKey,owner,suite,revision,now=Date.now(),
-  clock=Date.now,isolated=false,allowProviderCalls=false,claim,quote,policy,budget,caller,provider,privateKey}){
+  clock=Date.now,mode="provider",isolated=false,allowProviderCalls=false,claim,quote,policy,budget,caller,provider,privateKey}){
+  // Real paid execution stays closed until independently enforced isolation and
+  // vendor-side spending attestation are available. Fixtures are never evidence.
+  if(mode!=="fixture"||!process.env.NODE_TEST_CONTEXT) throw Error("provider evaluation unavailable");
   suite=structuredClone(suite);
   const a=verifyEvaluationApproval({envelope,publicKey,owner,tenantId:caller?.tenantId,suite,revision,now});
   if(!a||isolated!==true||allowProviderCalls!==true||caller?.actor?.type!=='user'||caller.actor.id!==owner
@@ -50,13 +53,13 @@ export async function runControlledEvaluation({envelope,publicKey,owner,suite,re
       maxPromptBytes:Math.max(...cases.map(c=>Buffer.byteLength(c.prompt))),system:SYSTEM});
     if(!whole(cap,1,a.perCallUsdMicros)) throw Error('unknown cost ceiling');
   }
-  if(clock()>=a.expires||await claim({owner,id:a.id})!==true) throw Error('approval expired or already claimed');
+  if(clock()>=a.expires||await claim({envelope,owner,tenantId:a.tenantId,suite,revision})!==true) throw Error('approval expired or already claimed');
   let calls=0,reservedMicros=0,halted=false;
   const reports=[];
   for(const route of a.routes){
     if(halted||clock()>=a.expires) break;
     const report=await runHeldoutEvaluation({suite,identity:route,tier:a.tier,paidQuick:false,
-      profile:'direct-text-v2-temp0-tokens-'+a.maxTokens+'-level-'+a.level,revision,kind:'provider',privateKey,now:clock(),
+      profile:'direct-text-v2-temp0-tokens-'+a.maxTokens+'-level-'+a.level,revision,kind:'fixture',privateKey,now:clock(),
       runCandidate:async ({prompt,signal})=>{
         if(halted||signal.aborted||clock()>=a.expires||calls>=a.maxCalls
           ||reservedMicros+a.perCallUsdMicros>a.maxUsdMicros) throw Error('evaluation stopped');
@@ -71,7 +74,7 @@ export async function runControlledEvaluation({envelope,publicKey,owner,suite,re
           if(signal.aborted||out?.fallback!==false||out.provider!==route.provider
             ||out.reportedModel!==route.model||out.model!==route.model
             ||!whole(out.reportedUsage?.inputTokens,1,1000000)||!whole(out.reportedUsage?.outputTokens,0,a.maxTokens)) throw Error('unverified executed route');
-          return {answer:['length','max_tokens'].includes(out.finishReason)?null:out.text,identity:route};
+          return ['length','max_tokens'].includes(out.finishReason)?null:out.text;
         }catch{halted=true;throw Error('evaluation attempt failed');}
         finally{
           if(hold?.id){

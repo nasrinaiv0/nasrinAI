@@ -2488,7 +2488,8 @@
         if(file.files[0].size>18000)throw Error('Evidence file too large.');
         const evidence=JSON.parse(await file.files[0].text());
         const response=await fetch('/owner/api/frontier-evidence',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:'IMPORT',evidence})});
-        if(!response.ok)throw Error(response.status===409?'Evidence already recorded.':'Evidence rejected or unavailable.');
+        if(response.status===409){file.value='';confirm.checked=false;status.textContent='Evidence already recorded.';await load();return;}
+        if(!response.ok)throw Error('Evidence rejected or unavailable.');
         file.value='';confirm.checked=false;status.textContent='Signed evidence saved.';await load();
       }catch(err){status.textContent=err.message;}
       finally{loading=false;update();}
@@ -2517,7 +2518,7 @@
             el('p','muted',r.confidence?'95% Wilson interval: '+r.confidence.map(pct).join(' – '):'Confidence interval not applicable'),
             el('p','muted',r.regression?'Matched-suite change: '+(r.regression.delta*100).toFixed(1)+' pp':'No comparable prior run'));
           const details=el('details');details.append(el('summary','','Evaluation provenance'));
-          for(const [k,v] of Object.entries({Suite:r.suiteVersion,Grader:r.version,Revision:r.revision,Digest:r.digest,Profile:r.profile,Recorded:new Date(r.at).toISOString(),Signer:data.signerFingerprint,'Attempt budget ceiling':r.budget?'USD '+(r.budget.reservedMicros/1e6).toFixed(6):'No provider calls'})){
+          for(const [k,v] of Object.entries({Suite:r.suiteVersion,Grader:r.version,Revision:r.revision,Digest:r.digest,Profile:r.profile,Recorded:new Date(r.at).toISOString(),Signer:(r.signerFingerprint||data.signerFingerprint)+' ('+(r.signerStatus||'active')+')','Attempt budget ceiling':r.budget?'USD '+(r.budget.reservedMicros/1e6).toFixed(6):'No provider calls'})){
             details.append(el('p','frontier-provenance',k+': '+v));
           }
           item.append(details);grid.append(item);

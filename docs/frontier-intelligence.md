@@ -124,3 +124,38 @@ The isolated operator library requires signed expiring owner/tenant-bound approv
 Draft migration 086 adds append-only service-only claims and evidence storage with browser-deny RLS and owner-scoped keys. Protected owner session, same-origin POST and explicit import confirmation bind evidence to the owner. Every read re-verifies signatures and schema. Service-role access spans owners; direct client access is denied. Retention, signer rotation and provider claim attestation need release review. Optional FRONTIER_EVIDENCE_PUBLIC_KEY is a trusted Ed25519 public PEM; private keys remain outside Vercel. Unset means not configured. Do not migrate production or enable keys without approval.
 
 Benchmark Lab is integrated into AI Ops Center with genuine verified results, provenance, Wilson intervals and comparable regression history. Browser acceptance used actual dashboard HTML/JS/CSS, real signature/evidence code and intercepted local API transport backed by an in-memory test adapter. Separate HTTP tests cover owner authentication and same-origin import. Two reused private local math suites remeasured 40/40 each; not provider or official frontier scores. PostgreSQL 18.6 full migration suite, SQL permissions/replay and token concurrency checks passed. Chromium mobile 390x844, tablet 768x1024 and desktop 1440x900, light and dark, passed confirmation, rendered cards, keyboard provenance and overflow/page-error checks; actual contact sheet inspected. No live preview browser acceptance or production changes. Independent Claude review pending.
+
+## Phase 3 trust-boundary follow-up — 2026-12-05
+
+Frozen parent 943c7dfa482f8259322a156a5131c699a4676cd5 (PR #764).
+No paid calls, production migrations or promotion. Provider-mode execution
+fails closed pending independent isolation and verified provider-side spending
+ceilings. Explicit Node test-context fixtures are regression only; test flags
+are not security boundaries. Import/read accepts signed local evidence only.
+
+Draft 087/088: 90-day insertion-age evidence purge (service role only);
+signed timestamps also checked on admission/read. Preserve replay tombstones.
+Physical purge needs separate authorized scheduling. Active key for new
+imports/claims; up to four previous public keys for historical verification.
+Remove compromised keys immediately. Retention is proposed, not legal advice.
+
+Atomic claim RPC binds owner, tenant, approval digest and expiry; direct
+service-role claim insertion revoked. Application verifies Ed25519; RPC trusts
+service caller, not independent cryptographic verification. No live owner
+signing workflow enabled. PostgreSQL 18.6 full scratch migration suite
+passed, including 32-way replay (1 accepted, 31 rejected) and token concurrency.
+
+Linux local deterministic runner uses fresh user/network namespace and cleared
+environment, 40/40 arithmetic and 40/40 percentages. Host PostgreSQL TCP
+connect denied. Not an arbitrary-code filesystem jail or provider sandbox.
+Bubblewrap unavailable. Provider-side ceilings remain a hard blocker.
+
+Real Owner Console HTTP and persistent scratch PostgreSQL used a fictional
+token verifier and service-role SQL test adapter, not production Supabase or
+PostgREST transport. Six Chromium mobile/tablet/desktop light/dark checks
+passed and actual screenshot contact sheet inspected. Duplicate import left
+confirmation/file active; reproduced then reset both on 409 and refreshed.
+All six rechecks passed. Python 38/38, TypeScript browser build, secret scan
+and diff check passed. Independent Claude review remains required: privileges,
+revocation, replay binding, retention schedule, isolation, provider hard gate,
+cost attestation and responsive frontend.

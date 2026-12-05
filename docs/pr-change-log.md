@@ -1,3 +1,7 @@
+## Frontier trust boundary hardening — 2026-12-05
+
+- PR #764 parent 943c7dfa: close provider execution/admission pending isolation and spending ceilings; add atomic claim RPC, retention, historical key verification, local network namespace runner and duplicate-import reset. Draft migrations 087/088. Full scratch database suite, 32-way replay and six authenticated Chromium checks plus rechecks passed. No production changes. See docs/frontier-intelligence.md for limitations and gates.
+
 ## Frontier Phase 3 recovery — 2026-12-05
 
 - Reconcile on main 8e0e7157, preserve upstream cancellation and prior PRs. Add signed controlled evaluation approval, strict provider identity and existing spend ledger integration; draft migration 086, owner-only signed evidence import and responsive Benchmark Lab. No paid calls or production changes. PostgreSQL suite and six Chromium device/theme checks passed. Scope and release gates: docs/frontier-intelligence.md.

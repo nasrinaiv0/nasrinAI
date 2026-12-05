@@ -19,12 +19,12 @@ test('approval is bound to owner, suite, revision, exact routes and budget',()=>
 test('no calls without authorization, replay claim or approved eligibility',async()=>{
  let calls=0;
  const base={envelope:envelope(make()),publicKey:keys.publicKey,owner,suite,revision,now,
-  isolated:true,allowProviderCalls:true,clock:()=>now,quote:async()=>5000,claim:async()=>true,policy:{evaluationSpec:async()=>route},budget:{reserveSpend:async()=>({id:'hold',reservedUsd:.005}),settleSpend:async()=>{}},caller:{tenantId:'tenant',actor:{type:'user',id:owner}},provider:{generate:async()=>{calls++;return {text:'7',reportedModel:route.model,provider:'anthropic',model:route.model,fallback:false,outputTokens:1,reportedUsage:{inputTokens:10,outputTokens:1}};}},privateKey:keys.privateKey};
- for(const patch of [{owner:'other'},{allowProviderCalls:false},{isolated:false},{claim:async()=>false},{quote:async()=>null},{policy:{evaluationSpec:async()=>null}}])
+  mode:"fixture",isolated:true,allowProviderCalls:true,clock:()=>now,quote:async()=>5000,claim:async()=>true,policy:{evaluationSpec:async()=>route},budget:{reserveSpend:async()=>({id:'hold',reservedUsd:.005}),settleSpend:async()=>{}},caller:{tenantId:'tenant',actor:{type:'user',id:owner}},provider:{generate:async()=>{calls++;return {text:'7',reportedModel:route.model,provider:'anthropic',model:route.model,fallback:false,outputTokens:1,reportedUsage:{inputTokens:10,outputTokens:1}};}},privateKey:keys.privateKey};
+ for(const patch of [{mode:'provider'},{mode:undefined},{owner:'other'},{allowProviderCalls:false},{isolated:false},{claim:async()=>false},{quote:async()=>null},{policy:{evaluationSpec:async()=>null}}])
   await assert.rejects(controlled.runControlledEvaluation({...base,...patch}));
  assert.equal(calls,0);
  const result=await controlled.runControlledEvaluation(base);
- assert.equal(result.complete,true); assert.equal(result.reports[0].report.passed,1);
+ assert.equal(result.complete,true); assert.equal(result.reports[0].report.kind,"fixture"); assert.equal(result.reports[0].report.passed,1);
  assert.equal(result.reservedMicros,5000);assert.equal(calls,1);
  const denied=await controlled.runControlledEvaluation({...base,budget:{...base.budget,reserveSpend:async()=>{throw Error('limit');}}});
  assert.equal(denied.complete,false); assert.equal(calls,1);
@@ -69,8 +69,8 @@ test('controlled evaluation exercises real router, adapter and spend ledger with
  const policy=createPolicy({config,provider,logger});
  const store=createMemoryStore();
  const budget=createBudget({store,config,logger});
- const result=await controlled.runControlledEvaluation({envelope:envelope(make()),publicKey:keys.publicKey,owner,suite,revision,now,clock:()=>now,isolated:true,allowProviderCalls:true,quote:async()=>5000,claim:async()=>true,policy,budget,caller:{tenantId:'tenant',actor:{type:'user',id:owner}},provider,privateKey:keys.privateKey});
- assert.equal(result.complete,true);
+ const result=await controlled.runControlledEvaluation({envelope:envelope(make()),publicKey:keys.publicKey,owner,suite,revision,now,clock:()=>now,mode:"fixture",isolated:true,allowProviderCalls:true,quote:async()=>5000,claim:async()=>true,policy,budget,caller:{tenantId:'tenant',actor:{type:'user',id:owner}},provider,privateKey:keys.privateKey});
+ assert.equal(result.complete,true); assert.equal(result.reports[0].report.kind,"fixture");
  assert.equal(result.reports[0].report.passed,1);
  const sent=requests.filter(r=>r.body);
  assert.equal(sent.length,1);
