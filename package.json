@@ -4,6 +4,9 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
+    "build:browser": "tsc --project tsconfig.browser.json",
+    "check:browser-build": "node scripts/check-browser-build.js",
+    "pretest": "npm run check:browser-build",
     "test": "node --test",
     "check:secrets": "node scripts/check-secrets.js",
     "verify:openrouter": "node scripts/verify-openrouter-models.js",
@@ -15,6 +18,9 @@
     "officeparser": "8.1.1",
     "pdfjs-dist": "6.4.299",
     "ffmpeg-static": "5.2.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
   },
   "engines": {
     "node": ">=22.13.0"

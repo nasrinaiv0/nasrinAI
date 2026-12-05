@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readToolCalls } from './tool-format.js';
 
 const BASE_URL = 'https://openrouter.ai/api/v1';
+export const OPENROUTER_NO_TRAINING = Object.freeze({ data_collection: 'deny' });
 const MODEL_ID = /^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._:/-]*$/i;
 const TASK_OUTPUT = Object.freeze({
   chat: 'text', research: 'text', coding: 'text', scraping: 'text', generation: 'text', rendering: 'text',
@@ -44,14 +45,9 @@ function responseError(status, detail) {
 export function createOpenRouterClient({
   apiKey, fetchImpl = fetch, baseUrl = BASE_URL, timeoutMs = 60_000,
   maxResponseBytes = 25 * 1024 * 1024, now = () => Date.now(), cacheMs = 5 * 60_000,
-  onTelemetry = null, dataCollection = 'allow'
+  onTelemetry = null
 }) {
   if (!apiKey) throw new ProviderError('config', 'OpenRouter API key is not configured');
-  // Default provider data policy for chat requests. 'allow' lets OpenRouter use
-  // any provider, including free ones that log prompts; 'deny' keeps only
-  // providers that do not store or train on prompts. A single request may
-  // tighten this to 'deny' (private data) but can never loosen a 'deny' default.
-  const defaultDataCollection = dataCollection === 'deny' ? 'deny' : 'allow';
   const root = new URL(baseUrl);
   if (root.protocol !== 'https:' || root.hostname !== 'openrouter.ai' || root.pathname !== '/api/v1') {
     throw new ProviderError('config', 'OpenRouter base URL must be the official HTTPS API endpoint');
@@ -69,11 +65,18 @@ export function createOpenRouterClient({
     if (!path.startsWith('/') || path.startsWith('//') || path.includes('..')) throw new ProviderError('config', 'Invalid OpenRouter endpoint');
     const url = path === '/alpha/decisions' ? new URL('/api/alpha/decisions', root.origin) : new URL(root.href.replace(/\/$/, '') + path);
     if (url.origin !== root.origin) throw new ProviderError('config', 'OpenRouter endpoint origin mismatch');
+    // Inference requests carry a mandatory routing restriction. OpenRouter's
+    // multipart transcription endpoint expects the same object as a JSON field.
+    if (body instanceof FormData) {
+      body.set('provider', JSON.stringify(OPENROUTER_NO_TRAINING));
+    } else if (body !== undefined) {
+      body = { ...body, provider: { ...body.provider, ...OPENROUTER_NO_TRAINING } };
+    }
     const requestId = randomUUID();
     const startedAt = now();
-    const requestBody = body && typeof body === 'object' && !(body instanceof FormData) && !Array.isArray(body) ? body : null;
+    const requestBody = body && !(body instanceof FormData) ? body : null;
     const requestSummary = {
-      body_bytes: body === undefined ? 0 : typeof body === 'string' ? Buffer.byteLength(body) : requestBody ? Buffer.byteLength(JSON.stringify(body)) : null,
+      body_bytes: body === undefined ? 0 : requestBody ? Buffer.byteLength(JSON.stringify(body)) : null,
       body_keys: requestBody ? Object.keys(requestBody).slice(0, 40) : [],
       message_count: Array.isArray(requestBody?.messages) ? requestBody.messages.length : null,
       has_tools: Array.isArray(requestBody?.tools) && requestBody.tools.length > 0,
@@ -91,7 +94,7 @@ export function createOpenRouterClient({
       response = await fetchImpl(url, {
         method, headers: { Authorization: `Bearer ${apiKey}`, Accept: raw ? '*/*' : 'application/json',
           ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...headers },
-        ...(body === undefined ? {} : { body: body instanceof FormData || typeof body === 'string' ? body : JSON.stringify(body) }),
+        ...(body === undefined ? {} : { body: body instanceof FormData ? body : JSON.stringify(body) }),
         signal: signal || AbortSignal.timeout(timeoutMs), redirect: 'error'
       });
     } catch (err) {
@@ -206,6 +209,7 @@ export function createOpenRouterClient({
     else if (task === 'transcription') models = models.filter((item) =>
       ['text', 'transcription'].some((modality) => item.architecture?.output_modalities?.includes(modality)));
     else models = models.filter((item) => item.architecture?.output_modalities?.includes(output));
+    if (ENDPOINT[task] === ENDPOINT.chat) models = models.filter((item) => item.architecture?.input_modalities?.includes('text'));
     const input = TASK_INPUT[task];
     if (input) models = models.filter((item) => item.architecture?.input_modalities?.includes(input));
     if (requiresTools) models = models.filter((item) => Array.isArray(item.supported_parameters) && item.supported_parameters.includes('tools'));
@@ -323,7 +327,7 @@ export function createOpenRouterClient({
     return eligible[0];
   }
 
-  async function chat({ task = 'chat', model, preferred = [], messages, tools, maxTokens = 2048, temperature, minContextTokens, includeUsage = false, provider = {}, signal, sessionId }) {
+  async function chat({ task = 'chat', model, preferred = [], messages, tools, maxTokens, temperature, minContextTokens, includeUsage = false, provider = {}, signal, sessionId }) {
     if (task === 'decisions') throw new ProviderError('config', 'Decision models require decide({state, questions}); they do not accept chat-completion payloads');
     if (!Array.isArray(messages) || messages.length === 0) throw new ProviderError('config', 'Chat messages are required');
     const selected = model === 'openrouter/free' && task === 'chat' && !(Array.isArray(tools) && tools.length)
@@ -338,8 +342,9 @@ export function createOpenRouterClient({
     if (sessionId != null && (!normalizedSessionId || normalizedSessionId.length > 256 || hasUnsafeSessionIdCharacters)) {
       throw new ProviderError('config', 'OpenRouter session ID must be a non-empty string of at most 256 safe characters');
     }
-    const payload = { model: selected.id, messages, max_tokens: Math.max(1, Math.min(32768, Math.floor(maxTokens))),
-      provider: { ...provider, data_collection: provider.data_collection === 'deny' ? 'deny' : defaultDataCollection, allow_fallbacks: provider.allow_fallbacks !== false } };
+    const payload = { model: selected.id, messages,
+      provider: { ...provider, allow_fallbacks: provider.allow_fallbacks !== false } };
+    if (Number.isSafeInteger(maxTokens) && maxTokens > 0) payload.max_tokens = Math.floor(maxTokens);
     if (normalizedSessionId) payload.session_id = normalizedSessionId;
     if (includeUsage) payload.usage = { include: true };
     if (Array.isArray(tools) && tools.length) payload.tools = tools;
@@ -595,12 +600,11 @@ export function createOpenRouterVideoProvider({ client, model = null, tier = 'ma
 
 
 // Text-provider adapter for NasrinAI's policy/router contract. Exact model IDs
-// are capability-checked against OpenRouter's live catalog; the free pseudo
-// model is delegated to the existing OpenAI-compatible adapter and is kept
-// emergency-only by config.js.
-export function createOpenRouterProvider({ apiKey, model = 'openrouter/free', fallbackProvider = null, client = null, dataCollection = 'allow' }) {
-  const openrouter = client || createOpenRouterClient({ apiKey, dataCollection });
-  const supportedTasks = new Set(['chat', 'research', 'coding', 'debugging', 'scraping', 'generation', 'rendering', 'extraction', 'editing', 'analysis', 'vision']);
+// are capability-checked against OpenRouter's live catalog. The free router
+// alias uses the same client and is reserved for basic chat.
+export function createOpenRouterProvider({ apiKey, model = 'openrouter/free', client = null }) {
+  const openrouter = client || createOpenRouterClient({ apiKey });
+  const supportedTasks = new Set(['chat', 'research', 'coding', 'scraping', 'generation', 'rendering', 'extraction', 'editing', 'vision']);
   const normalizeTask = (task) => task === 'debugging' ? 'coding' : supportedTasks.has(task) ? task : 'chat';
   return {
     id: 'openrouter',
@@ -610,17 +614,17 @@ export function createOpenRouterProvider({ apiKey, model = 'openrouter/free', fa
     },
     async listModels() {
       const models = await openrouter.listModels();
-      return [...new Set([...models.filter((m) => m.architecture?.output_modalities?.includes('text')).map((m) => m.id), ...(fallbackProvider ? ['openrouter/free'] : [])])];
+      return [...new Set([...models.filter((m) => m.architecture?.output_modalities?.includes('text')).map((m) => m.id), ...(model === 'openrouter/free' ? [model] : [])])];
     },
     // Capability-aware live discovery across OpenRouter's task-specific catalogs.
     // Discovery is not verification; each route must still make a valid endpoint call.
     async listModelsForTask({ task = 'chat', requiresTools = false, attachments = [] } = {}) {
-      return openrouter.listModelsForTask({ task, requiresTools, attachments });
+      return openrouter.listModelsForTask({ task: TASK_OUTPUT[task] ? task : normalizeTask(task), requiresTools, attachments });
     },
     async healthCheck() {
       try { return (await openrouter.listModels()).length > 0; } catch { return false; }
     },
-    async generate({ system = '', messages = [], model: requestedModel = model, task = 'chat', tools = [], maxTokens = 2048, signal, attachments = [], sensitive = false, conversationId = null }) {
+    async generate({ system = '', messages = [], model: requestedModel = model, task = 'chat', tools = [], maxTokens, signal, attachments = [], conversationId = null }) {
       const hasAttachments = Array.isArray(attachments) && attachments.length > 0;
       if (hasAttachments && task !== 'vision') throw new ProviderError('config', 'Attachments require the dedicated OpenRouter vision task');
       if (hasAttachments && attachments.length > 8) throw new ProviderError('config', 'At most 8 image attachments are supported per vision request');
@@ -631,7 +635,7 @@ export function createOpenRouterProvider({ apiKey, model = 'openrouter/free', fa
         }
         return value;
       }) : [];
-      if (requestedModel === 'openrouter/free' && fallbackProvider) {
+      if (requestedModel === 'openrouter/free' && task !== 'decisions') {
         if (normalizeTask(task) !== 'chat' || tools.length) throw new ProviderError('config', 'OpenRouter free routing cannot guarantee task-specific capabilities or tool support');
         if (hasAttachments || task === 'vision') throw new ProviderError('config', 'OpenRouter free routing cannot be used for vision tasks');
       }
@@ -658,10 +662,7 @@ export function createOpenRouterProvider({ apiKey, model = 'openrouter/free', fa
       const result = await openrouter.chat({
         task: normalizeTask(task), model: requestedModel, sessionId,
         messages: [{ role: 'system', content: system }, ...normalizedMessages],
-        tools, maxTokens, signal, includeUsage: true,
-        // Private requests (contact details, attachments) stay on providers that
-        // do not store or train on prompts; everything else follows the default.
-        provider: { ...(sensitive === true ? { data_collection: 'deny' } : {}), allow_fallbacks: true }
+        tools, maxTokens, signal, includeUsage: true
       });
       const choice = result.choices?.[0];
       const message = choice?.message;

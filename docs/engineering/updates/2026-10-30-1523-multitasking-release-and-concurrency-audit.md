@@ -48,4 +48,3 @@
 4. Run authorized authenticated production smoke tests for multitool requests, image count/partial failure/billing, and sandbox isolation; redact prompts and never log credentials.
 5. Recheck branch protection with an appropriately authorized repository-admin connection.
 6. Keep PR #716 marked planning-only until each feature has implementation, tests, security review, and explicit licensing clearance where applicable.
-

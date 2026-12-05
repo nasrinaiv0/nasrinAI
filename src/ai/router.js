@@ -46,8 +46,8 @@ export function createRouter({ providers, config, logger, now = () => Date.now()
   }
 
   async function call(key, spec, req, fallback, attempts = []) {
+    if (req.signal?.aborted) throw Object.assign(new ProviderError('stopped', 'stopped by the person'), { providerNotCalled: attempts.length === 0 });
     const p = providers[key];
-    attempts.push({ provider: key, model: spec.model, effort: spec.effort });
     const external = caps(p).dataLeavesServer;
     const messages = external && config.ai.redactExternal
       ? req.messages.map((m) => (m.role === 'tool' ? m : { ...m, content: redactForProvider(m.content || '') }))
@@ -64,19 +64,30 @@ export function createRouter({ providers, config, logger, now = () => Date.now()
       if (err && typeof err === 'object') err.providerNotCalled = true;
       throw err;
     }
+    // Reservation acquisition can yield while the person presses Stop.
+    // Release only this unused hold; any earlier provider attempt still counts.
+    if (req.signal?.aborted) {
+      if (spendReservation) {
+        try { await spendHooks.release(spendReservation); }
+        catch (err) { logger.error('unused provider spend reservation remains held', { provider: key, model: spec.model }); }
+      }
+      throw Object.assign(new ProviderError('stopped', 'stopped by the person'), { providerNotCalled: attempts.length === 0 });
+    }
+    attempts.push({ provider: key, model: spec.model, effort: spec.effort });
     let out;
     try {
       out = await p.generate({ ...providerReq, messages, model: spec.model,
         reasoningEffort: spec.effort || req.reasoningEffort, route: undefined });
     } catch (err) {
       if (spendHooks && spendReservation) {
-        try { await spendHooks.settle(spendReservation, null); }
+        try { await spendHooks.settle(spendReservation, null, err); }
         catch (settleErr) { logger.error('failed provider spend reservation remains held', { provider: key, model: spec.model, error: settleErr.message }); }
         if (err && typeof err === 'object') err.spendReservationId = spendReservation.id;
       }
       // An adapter bug or malformed response (not a ProviderError) must not end the
       // whole request: treat it as this provider being unavailable so failover runs.
       // The person pressing Stop is never retried.
+      if (req.signal?.aborted && err instanceof ProviderError) err.kind = 'stopped';
       if (!(err instanceof ProviderError) && !req.signal?.aborted && !(err && err.providerNotCalled)) {
         logger.warn('provider adapter error treated as unavailable', { provider: key, model: spec.model, error: String(err?.message || err).slice(0, 160) });
         err = new ProviderError('unavailable', 'the provider returned something unusable');

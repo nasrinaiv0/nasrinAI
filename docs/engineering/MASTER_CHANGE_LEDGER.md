@@ -1,5 +1,7 @@
 # NasrinAI Master Change Ledger
 
+The checkpoints below describe the repository and production status on their recorded dates. See the [current release summary](../CLAUDE_MASTER_PLAN_SUMMARY.md) for later work.
+
 ## Latest verified snapshot — 2026-10-30 15:08 Asia/Manila (07:08 UTC)
 
 - Current main: 85db3be07e8fa895a835fa7736e2de8ea07b9ed5, merge of PR #715. The current production deployment is Vercel deployment dpl_HiEJFRKoymqDcVX2PMN88GmCtBqY, READY at that exact SHA; nasrinai.com is listed among its aliases.
@@ -71,13 +73,13 @@
 - PR #708/migration 085 remains the recorded OCC database repair; earlier SQL verification is historical evidence and was not repeated in this audit.
 - Documentation PR #710 is 5 ahead / 5 behind and non-mergeable; PR #705 is 22 ahead / 16 behind with no workflow run returned for its exact head. This current-main-based audit branch is the reconciliation candidate.
 - Carried-forward, not freshly rechecked: migration registry/source parity for 080–082; Supabase leaked-password protection; targeted SECURITY DEFINER review.
-- No production schema, Auth setting, credential, deployment, or application code was changed during this audit. See [the 09:20 audit delta](engineering/updates/2026-10-30-0920-nasrinai-audit.md).
+- No production schema, Auth setting, credential, deployment, or application code was changed during this audit. See [the 09:20 audit delta](updates/2026-10-30-0920-nasrinai-audit.md).
 
 
 
-**Snapshot:** 2026-10-30 06:20 Asia/Manila (2026-10-29 22:20 UTC)  
-**Repository:** https://github.com/nasrinaiv0/nasrinAI  
-**Baseline main SHA:** 33f9283f35a0627c700efb43b3335bcfd8d52840  
+- **Snapshot:** 2026-10-30 06:20 Asia/Manila (2026-10-29 22:20 UTC)
+- **Repository:** https://github.com/nasrinaiv0/nasrinAI
+- **Baseline main SHA:** 33f9283f35a0627c700efb43b3335bcfd8d52840
 **Scope:** NasrinAI repository, its own production deployment, and its own database only. All MOVO/MOVI and other unrelated product workstreams are excluded, including any such changes mentioned in NasrinAI PR descriptions. No implementation claims are made about excluded work.
 
 ## How Claude should use this ledger
@@ -266,12 +268,12 @@ Detailed evidence: [Audit delta](https://github.com/nasrinaiv0/nasrinAI/blob/doc
 
 - **Current main:** `b39f4dcd62641d5f601e4e707cb46155ca8e135e`, merge of PR #709. Production Vercel deployment `dpl_EYBvVZe2o1qdMrUuXvGoXcqD4qkG` is READY at that SHA; combined status reports Vercel success.
 - **PR #709:** corrected OCC navigation `Automation (NCC)` → `Automation & Jobs` and mini-report `Automation (NCC)` → `Automation`. Files: `src/owner-console.js`, `public/owner-console.js`, `docs/CLAUDE_MASTER_PLAN_SUMMARY.md`, `docs/pr-change-log.md`. Exact-head CI #40972509344 passed dependency-audit, test, and database jobs; Documentation Gate #40972509431 passed. Hosted authenticated OCC browser/API behavior remains **not verified** because the deployment page could not be fetched through the available Vercel connection.
-- **PR #708 / migration 085:** remains merged and deployed. Earlier SQL verification showed the dashboard function returning seven series days and twelve recent-activity entries, with server-only automation tables and no synthetic rows. Not re-queried in this cycle; see [detailed 08:17 audit](updates/2026-10-30-0817-occ-label-and-release-audit.md).
+- **PR #708 / migration 085:** remains merged and deployed. Earlier SQL verification showed the dashboard function returning seven series days and twelve recent-activity entries, with server-only automation tables and no synthetic rows. Not re-queried in this cycle; see [detailed 08:17 audit](https://github.com/nasrinaiv0/nasrinAI/blob/ffe51db6664e98dc0b343bed950146edb6a00a1a/docs/engineering/updates/2026-10-30-0817-occ-label-and-release-audit.md).
 - **Documentation release control:** PR #705 ledger branch is 16 ahead / 16 behind current main; PR #710 audit branch is 5 ahead / 5 behind. They overlap and must be reconciled into one canonical branch before merge.
 - **Carried-forward, not freshly checked:** leaked-password protection previously disabled; migration registry entries 080–082 absent; 16 SECURITY DEFINER functions with `search_path=public, pg_temp` identified for targeted body review. Do not treat these as fresh checks or confirmed exploits.
 - **No production/schema/security changes were performed in this monitoring cycle.**
 
-Detailed evidence: [Audit delta — 2026-10-30 08:17](updates/2026-10-30-0817-occ-label-and-release-audit.md).
+Detailed evidence: [Audit delta — 2026-10-30 08:17](https://github.com/nasrinaiv0/nasrinAI/blob/ffe51db6664e98dc0b343bed950146edb6a00a1a/docs/engineering/updates/2026-10-30-0817-occ-label-and-release-audit.md).
 
 
 ## Follow-up status after documentation commit — 2026-10-30 08:18 Asia/Manila

@@ -1,4 +1,4 @@
-import { inspectCodingArchive, parseCodingCommand } from './runner.js';
+import { inspectCodingArchive, parseCodingCommand, safeRunnerPath } from './runner.js';
 
 // Render, test and show (docs/github.md, "Browser render, test, and
 // screenshot"). For a signed-in person's own connected repository:
@@ -64,7 +64,7 @@ const isWebm = (b) => b && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[
 
 export function createBrowserTestRunner({
   downloadArchive, defaultBranch, tokenFor, store, logger = null, snapshotId = null,
-  createAppSandbox = null, createBrowserSandbox = null, browserCommand = null
+  createAppSandbox = null, createBrowserSandbox = null, browserCommand = null, workspaceSnapshot = null
 }) {
   async function defaults() {
     const [{ Sandbox }, browser] = await Promise.all([
@@ -114,7 +114,21 @@ export function createBrowserTestRunner({
       }
       const token = await tokenFor(ctx).catch(() => null);
       if (!token) return { error: 'github_not_connected', message: 'Connect GitHub first in Plugins → GitHub.' };
+      let edited = [];
       let ref = refInput;
+      if (workspaceSnapshot) {
+        try {
+          const snapshot = await workspaceSnapshot(ctx, token, repo);
+          edited = snapshot.files;
+          for (const file of edited) safeRunnerPath(file.path);
+          if (edited.length && ref && ref !== snapshot.ref) {
+            return { error: 'workspace_ref_mismatch', message: 'Render the same repository ref that the workspace edits are based on.' };
+          }
+          if (edited.length) ref = snapshot.ref;
+        } catch {
+          return { error: 'workspace_unavailable', message: 'The current workspace edits could not be prepared for rendering.' };
+        }
+      }
       try { if (!ref) ref = await defaultBranch(token, repo); }
       catch { return { error: 'default_branch_unavailable', message: 'Nasrin could not determine the default branch. Specify a branch or commit.' }; }
       let archive;
@@ -142,6 +156,14 @@ export function createBrowserTestRunner({
         stage = 'snapshot_extract';
         result = await appCommand(appSandbox, 'tar', ['--no-same-owner', '--no-same-permissions', '-xzf', ARCHIVE_PATH, '--strip-components=1', '-C', WORKSPACE], ROOT);
         if (result.exitCode !== 0) throw Error('The repository snapshot could not be extracted.');
+        if (edited.length) {
+          stage = 'workspace_files';
+          const dirs = [...new Set(edited.map((file) => file.path.slice(0, file.path.lastIndexOf('/') + 1)).filter(Boolean))];
+          if (dirs.length && (await appCommand(appSandbox, 'mkdir', ['-p', ...dirs.map((dir) => WORKSPACE + '/' + dir)])).exitCode !== 0) {
+            throw Error('The workspace directories could not be created.');
+          }
+          await appSandbox.writeFiles(edited.map((file) => ({ path: WORKSPACE + '/' + file.path, content: Buffer.from(file.content, 'utf8') })));
+        }
 
         stage = 'dependency_detect';
         const pkg = await appCommand(appSandbox, 'test', ['-f', 'package.json'], WORKSPACE);
@@ -262,7 +284,7 @@ if (!ready) { try { process.kill(-child.pid, 'SIGTERM'); } catch {} process.exit
           screenshotBytes: shot.length, videoBytes: video ? video.length : 0, tenantId: ctx.tenantId
         });
         return {
-          ok: test.exitCode === 0, repo, ref, viewport,
+          ok: test.exitCode === 0, repo, ref, viewport, workspace_files: edited.length,
           test: { exit_code: test.exitCode, stdout: test.stdout, stderr: test.stderr },
           browser,
           screenshot: media.some((m) => m.type === 'image') ? 'shown to the person under your reply' : 'not saved (no chat)',
