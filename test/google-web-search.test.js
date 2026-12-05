@@ -1,7 +1,64 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGoogleWebSearch } from '../src/web/google-search.js';
+import { createPythonGoogleSearch } from '../src/web/py-ai.js';
 import { createWebSearch } from '../src/web/search.js';
+import { loadConfig } from '../src/config.js';
+
+test('Google search sends only the normalized query to Python and validates returned links', async () => {
+  const item = { link: 'https://EXAMPLE.com', title: 'Title', snippet: 'Snippet', displayLink: 'example.com' };
+  const url = 'https://preview.example/api/py/google_search';
+  const secret = 's'.repeat(40);
+  let remoteCalls = 0;
+  const remote = createPythonGoogleSearch({ url, secret, fetchImpl: async (target, req) => {
+    remoteCalls++;
+    assert.equal(target, url);
+    assert.equal(req.headers.authorization, 'Bearer ' + secret);
+    assert.equal(req.redirect, 'error');
+    assert.deepEqual(JSON.parse(req.body), { query: 'latest videos' });
+    return Response.json({ items: [
+      item, { ...item, link: 'https://example.com/' }, { ...item, link: 'javascript:alert(1)' },
+      { ...item, link: 'https://user:pass@example.net/private' }
+    ] });
+  } });
+  const google = createGoogleWebSearch({ apiKey: 'key', engineId: 'cx', remote,
+    fetchImpl: async () => assert.fail('Python already ran the search') });
+  assert.deepEqual(await google.search('  latest\t videos \n'), [
+    { url: 'https://example.com/', title: 'Title', snippet: 'Snippet', displayLink: 'example.com' }
+  ]);
+  assert.deepEqual(await google.search(' '), []);
+  assert.deepEqual(await createGoogleWebSearch({ remote }).search('latest videos'), []);
+  assert.equal(remoteCalls, 1);
+});
+
+test('Google search falls back when the Python function is unavailable or malformed, and honors empty results', async () => {
+  const replies = [
+    new Response('', { status: 503 }),
+    Response.json({ items: [{ link: 'https://example.com/' }] }),
+    Response.json({ items: [] })
+  ];
+  let fallbackCalls = 0;
+  const remote = createPythonGoogleSearch({ url: 'https://preview.example/api/py/google_search',
+    secret: 's'.repeat(40), fetchImpl: async () => replies.shift() });
+  const google = createGoogleWebSearch({ apiKey: 'key', engineId: 'cx', remote, fetchImpl: async () => {
+    fallbackCalls++;
+    return Response.json({ items: [{ link: 'https://fallback.example/', title: 'Fallback' }] });
+  } });
+  assert.equal((await google.search('find sources'))[0].title, 'Fallback');
+  assert.equal((await google.search('find sources'))[0].title, 'Fallback');
+  assert.deepEqual(await google.search('find sources'), []);
+  assert.equal(fallbackCalls, 2);
+});
+
+test('Python Google search requires its own flag and uses the existing Python endpoint settings', () => {
+  const env = { NODE_ENV: 'test', PY_AI_URL: 'https://preview.example/api/py/read_link', PY_AI_SECRET: 's'.repeat(40) };
+  assert.equal(loadConfig(env).web.pythonGoogleSearch, null);
+  const enabled = { ...env, PY_GOOGLE_SEARCH: 'true' };
+  assert.deepEqual(loadConfig(enabled).web.pythonGoogleSearch,
+    { url: 'https://preview.example/api/py/google_search', secret: env.PY_AI_SECRET });
+  assert.equal(loadConfig(enabled).web.python, null);
+  assert.equal(loadConfig({ ...enabled, PY_AI_SECRET: 'short' }).web.pythonGoogleSearch, null);
+});
 
 test('Google Custom Search returns normalized, deduplicated HTTPS source candidates', async () => {
   let requested;

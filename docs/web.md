@@ -41,6 +41,7 @@ titles, snippets, and links instead of inventing an answer. Google fallback
 results are identified as search results, not as a synthesized research answer.
 Keep both keys out of browser code. Browsing costs depend on the OpenRouter
 model/search engine or Google API quota, in addition to model token charges.
+The Google adapter can run in the opt-in [Python service](python-ai.md#phase-2c--google-custom-search).
 See the [OpenRouter Web Search documentation](https://openrouter.ai/docs/guides/features/server-tools/web-search).
 
 The sources stay in the saved reply as a "**Sources**" list of links (so

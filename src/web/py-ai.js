@@ -16,6 +16,7 @@ function pythonCaller({ url, secret, fetchImpl, timeoutMs, logger, name }) {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${secret}` },
         body: JSON.stringify(body),
+        redirect: 'error',
         signal: AbortSignal.timeout(timeoutMs)
       });
       if (!res.ok) { logger?.warn(`python ${name} unavailable`, { status: res.status }); return null; }
@@ -59,6 +60,18 @@ export function createPythonCite({ url, secret, fetchImpl = fetch, timeoutMs = 2
     async lookup({ url: pageUrl = '', doi = null } = {}) {
       const out = await call({ url: pageUrl || null, doi: text(doi) ? doi.slice(0, 2000) : null });
       return isCitation(out?.citation) ? out.citation : null;
+    }
+  };
+}
+
+export function createPythonGoogleSearch({ url, secret, fetchImpl = fetch, timeoutMs = 8000, logger = null }) {
+  const call = pythonCaller({ url, secret, fetchImpl, timeoutMs, logger, name: 'Google search' });
+  return {
+    async search(query) {
+      const items = (await call({ query }))?.items;
+      if (!Array.isArray(items) || items.length > 10 || !items.every((item) =>
+        text(item?.link) && text(item.title) && text(item.snippet) && text(item.displayLink))) return null;
+      return items;
     }
   };
 }

@@ -1,3 +1,9 @@
+## Python Google Custom Search — 2026-12-05
+
+- Port the Google Custom Search request and response adapter to Python. The private Vercel handler accepts only the normalized query and reads Google credentials from its environment. Node shares link normalization and filtering across both transports.
+- `PY_GOOGLE_SEARCH` defaults to off. Deploy to Preview to exercise the optional Python path, and set the flag to false to revert to JavaScript. OpenRouter still supplies primary web search. No schema changes or new storage.
+- Verified locally with `npm test` (1,374 passed, one skipped), the Python AI suite (43 passed), and the browser TypeScript build. Live Google verification requires a configured Preview.
+
 ## Python web services and browser stability — 2026-12-04
 
 - Add opt-in Python page-preview metadata with a JavaScript fallback. Keep the public API and image validation in Node. Keep crawl and citation fallbacks local after a failed Python request.
