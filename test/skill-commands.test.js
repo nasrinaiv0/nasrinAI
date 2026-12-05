@@ -4,9 +4,12 @@ import { readFileSync } from 'node:fs';
 import { buildSkillCommands } from '../scripts/build-skill-commands.js';
 import { resolveSkillCommand, skillCommandPrompt, skillCatalog, skillCommandCount } from '../src/skill-commands.js';
 import { createFakeProvider } from '../src/ai/fake.js';
+import { loadConfig } from '../src/config.js';
+import { createPythonSkillPrompt } from '../src/web/py-ai.js';
 import { buildTestApp, serve, bearer, postJson, USER_TOKEN } from './helpers.js';
 
 const CORE = ['clone', 'blur', 'remove-background', 'upscale', 'image', 'video', 'rewrite', 'translate', 'summarize', 'shorten', 'expand', 'proofread', 'explain', 'debug', 'review', 'research', 'compare', 'plan', 'brainstorm', 'email', 'code', 'analyze', 'automate', 'search', 'browse', 'remember', 'recall', 'library', 'file', 'document', 'connect'];
+const parity = JSON.parse(readFileSync(new URL('./fixtures/skill-prompt-parity.json', import.meta.url), 'utf8'));
 
 test('the skill command catalog is generated from the skills list and is up to date', () => {
   const fresh = buildSkillCommands(readFileSync(new URL('../docs/NASRINAI_SKILLS.md', import.meta.url), 'utf8'));
@@ -72,5 +75,42 @@ test('retrying a saved turn reuses its slash skill and professional selection', 
       assert.equal(retry.status, 200);
       assert.match(provider.calls.at(-1).system, expected);
     }
+  } finally { await srv.close(); }
+});
+
+test('Python skill prompts are independently opt-in and match local prompts', () => {
+  const env = { NODE_ENV: 'test', PY_AI_SECRET: 's'.repeat(40), PY_AI_URL: 'https://preview.example/api/py/read_link' };
+  assert.equal(loadConfig(env).ai.pythonSkillPrompt, null);
+  assert.deepEqual(loadConfig({ ...env, PY_SKILL_PROMPT: 'true' }).ai.pythonSkillPrompt, {
+    url: 'https://preview.example/api/py/skill_prompt', secret: env.PY_AI_SECRET
+  });
+  for (const entry of parity) {
+    assert.equal(skillCommandPrompt(resolveSkillCommand('/sql-query-writing' + (entry.request.has_arguments ? ' use my data' : ''))), entry.prompt);
+  }
+});
+
+test('chat sends only catalog metadata to Python, and refuses a mismatched prompt', async () => {
+  const provider = createFakeProvider();
+  const metadata = [];
+  const auth = [];
+  const remoteSkillPrompt = createPythonSkillPrompt({ url: 'https://preview.example/api/py/skill_prompt', secret: 's'.repeat(40),
+    fetchImpl: async (_url, request) => {
+      metadata.push(JSON.parse(request.body));
+      auth.push([request.headers.authorization, request.redirect]);
+      return Response.json({ prompt: metadata.length === 1 ? parity[0].prompt : 'invalid skill instruction' });
+    }
+  });
+  const srv = await serve(buildTestApp({ provider, chatOverrides: { remoteSkillPrompt } }).app);
+  try {
+    const response = await postJson(srv.url + '/v1/chat', { message: '/sql-query-writing private fixture text' }, bearer(USER_TOKEN));
+    assert.equal(response.status, 200);
+    assert.ok(provider.calls.at(-1).system.includes(parity[0].prompt));
+    const { conversation_id } = await response.json();
+    assert.equal((await postJson(srv.url + '/v1/chat', { conversation_id, regenerate: true }, bearer(USER_TOKEN))).status, 200);
+    assert.ok(provider.calls.at(-1).system.includes(parity[0].prompt));
+    assert.doesNotMatch(provider.calls.at(-1).system, /invalid skill instruction/);
+    assert.equal((await postJson(srv.url + '/v1/chat', { message: '/as-ceo should we open a branch?' }, bearer(USER_TOKEN))).status, 200);
+    assert.deepEqual(metadata, [parity[0].request, parity[0].request]);
+    assert.deepEqual(auth, Array.from({ length: 2 }, () => ['Bearer ' + 's'.repeat(40), 'error']));
   } finally { await srv.close(); }
 });

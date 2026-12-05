@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './http/app.js';
 import { useRemoteReader } from './web/read-link.js';
-import { createPythonCite, createPythonReader } from './web/py-ai.js';
+import { createPythonCite, createPythonReader, createPythonSkillPrompt } from './web/py-ai.js';
 import { createOwnerConsole } from './owner-console.js';
 import { createStatic } from './http/static.js';
 import { createGateway } from './gateway/index.js';
@@ -261,7 +261,8 @@ export function buildApp({ config, logger }) {
   const crawler = config.supabaseUrl ? createWebCrawler({ store, logger, embedder }) : null;
   const crawlerKnowledgeIndexer = config.supabaseUrl ? createCrawlerKnowledgeIndexer({ store, logger, platformTenantId: PLATFORM_TENANT_ID }) : null;
   const research = config.research?.enabled ? createResearch({ store, limiter, library, webAnswers: createWebAnswers({ store, logger }), usageLog, provider, webSearch, crawler, config: effective, logger }) : null;
-  const chat = createChat({ budget: reasoningBudget, conversations, limiter, uploads, mcp, codeWorkspace: github.workspace, webAnswers: createWebAnswers({ store, logger }), usageLog, provider, models, coding, plans, policy, semanticCache, legal, webSearch, tools, confirmations, knowledge, memory, communityLearning, crawler, library, projects, storage, founder, productKnowledge, config: effective, logger });
+  const remoteSkillPrompt = config.ai.pythonSkillPrompt ? createPythonSkillPrompt({ ...config.ai.pythonSkillPrompt, logger }) : null;
+  const chat = createChat({ budget: reasoningBudget, conversations, limiter, uploads, mcp, codeWorkspace: github.workspace, webAnswers: createWebAnswers({ store, logger }), usageLog, provider, models, coding, plans, policy, semanticCache, legal, webSearch, tools, confirmations, knowledge, memory, communityLearning, crawler, library, projects, storage, founder, productKnowledge, remoteSkillPrompt, config: effective, logger });
   const facebook = config.facebook ? createFacebook({ config: effective, store, chat, conversations, logger }) : null;
   if (facebook) logger.info('messenger on');
   const sp = config.ai.speech;

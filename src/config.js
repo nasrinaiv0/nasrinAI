@@ -598,6 +598,7 @@ export function loadConfig(env = process.env) {
   const pythonReader = pythonFunction('PY_LINK_READER', 'reader', '');
   const pythonCite = pythonFunction('PY_CITE', 'citation lookup', 'cite');
   const pythonPagePreviews = pythonFunction('PY_PAGE_PREVIEWS', 'page preview reader', '');
+  const pythonSkillPrompt = pythonFunction('PY_SKILL_PROMPT', 'skill prompt builder', 'skill_prompt');
   // A bad optional limit falls back to its default with a warning instead of
   // taking the whole site down.
   const softInt = (name, value, fallback, min, max) => {
@@ -1067,6 +1068,7 @@ export function loadConfig(env = process.env) {
         .map((p) => Object.freeze({ ...p, freeModels: Object.freeze(p.freeModels) }))),
       routing,
       temperature,
+      pythonSkillPrompt,
       // AI_MAX_REPLY_TOKENS is retired: per-level ROUTE_LEVEL_n_MAX_REPLY_TOKENS are authoritative.
       maxMessageChars,
       historyChars: aiHistoryChars,

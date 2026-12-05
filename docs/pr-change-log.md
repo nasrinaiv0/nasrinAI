@@ -70,6 +70,11 @@
 - Verified in a Node 22 Vercel Sandbox: strict browser build, two bootstrap regression tests, intentional stale output rejection, reproducible generated output, and zero npm audit findings. The malformed-storage test reproduced the bug against the old script. Full GitHub CI and preview checks are tracked by the draft PR.
 - **Navigation regression follow-up:** The first CI run caught a test that matched the old JavaScript source text. Verify the generated script in a browser-like JavaScript context so missing, false and string values keep the bar hidden, while a saved boolean true opts in. All eight local theme and navigation tests passed; refreshed PR CI covers the full suite.
 
+## Python skill prompts and benchmark research — 2026-12-05
+
+- Add an opt-in Python builder for slash-skill system notes. The request carries catalog metadata and an argument-presence flag. Node keeps role selection and authorization and falls back to the matching local prompt on errors. Skills use the conversation before asking for input and complete supported parts when information is incomplete.
+- Route explicit benchmark comparisons to web research and ask for exact model versions, comparable metrics and test conditions, and clear gaps in the evidence. Document the remaining backend migration phases. `PY_SKILL_PROMPT` defaults to off. Preview verification with the flag enabled is pending. No public API, database, dependency, or retention change.
+
 ## Python web services and browser stability — 2026-12-04
 
 - Add opt-in Python page-preview metadata with a JavaScript fallback. Keep the public API and image validation in Node. Keep crawl and citation fallbacks local after a failed Python request.

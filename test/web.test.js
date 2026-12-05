@@ -96,6 +96,8 @@ test('OpenRouter web search answers with cited sources and records usage', async
   } });
   assert.equal(needsWeb('What is the weather in Cebu today?'), true);
   assert.equal(needsWeb('Explain photosynthesis'), false);
+  assert.equal(needsWeb('benchmark comparisons of codex, gemini neon, claude opus'), true);
+  assert.equal(needsWeb('Explain what a benchmark is'), false);
   assert.equal(needsWeb('Research recent AI API changes and cite sources'), true);
 
   const provider = createFakeProvider();
@@ -113,6 +115,11 @@ test('OpenRouter web search answers with cited sources and records usage', async
     const e = built.store.usage.at(-1);
     assert.deepEqual([e.task, e.model], ['web', 'gpt-6-luna']);
     assert.ok(e.costUsd == null || (Number.isFinite(e.costUsd) && e.costUsd >= 0), 'usage accounting is never negative or non-finite');
+    const benchmark = await postJson(srv.url + '/v1/chat', { message: 'benchmark comparisons of codex, gemini neon, claude opus' }, bearer(USER_TOKEN));
+    assert.equal(benchmark.status, 200);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].body.tools[0].parameters.search_context_size, 'high');
+    assert.match(calls[1].body.instructions, /Verify exact product and model names.*mark any unverified names or missing scores/);
   } finally { await srv.close(); }
 });
 

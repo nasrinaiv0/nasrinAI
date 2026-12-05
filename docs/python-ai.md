@@ -8,7 +8,7 @@ version as the fallback until the Python version is verified live.
 | 1 | Link reader + same-site crawl (`nasrinai_ai/web/read_link.py`, `api/py/read_link.py`) | Merged (#735). Off by default (`PY_LINK_READER`) |
 | 2 | Web search, citations, page previews (`src/web/*`) | 2a citations merged (#737). 2b preview metadata implemented behind `PY_PAGE_PREVIEWS`. Web search pending. |
 | 3 | RAG: knowledge retrieval, embeddings, semantic cache (`src/knowledge`, `src/ai/embeddings.js`, `src/semanticCache.js`) | Planned |
-| 4 | Agents and tools: tool engine, MCP client, research agent (`src/tools`, `src/mcp`, `src/research*.js`) | Planned |
+| 4 | Skills, agents and tools (`src/skill-commands.js`, `src/tools`, `src/mcp`, `src/research*.js`) | Slash-skill prompt builder implemented behind `PY_SKILL_PROMPT`. Remaining work planned. |
 | 5 | Model routing and orchestration: classify, policy, router, professional AI, planning council (`src/ai/*`) | Planned; needs the shared spend ledger from Python |
 | 6 | Browser app to TypeScript (`public/*.js`) | Theme bootstrap, creative intent, shortcuts, and citation formatting migrated. Other scripts pending. |
 
@@ -65,6 +65,23 @@ version as the fallback until the Python version is verified live.
 The internal link reader accepts `{"op":"preview","url":"…"}` and returns the final source URL and up to three candidate image URLs. Node keeps the public API, the preview cache, and image fetching and validation. If the Python response is unavailable or invalid, Node reads the page directly. Crawl and citation fallbacks also stay in JavaScript after a failed Python request.
 
 For a Vercel preview, configure that environment's `PY_AI_URL` and sensitive `PY_AI_SECRET`, then set `PY_PAGE_PREVIEWS=true`. Check an article with a preview image and verify that previewing still works when Python is unavailable. The flag defaults to off independently of the reader and citation flags. Set it to `false` to roll back the preview metadata change.
+
+## Slash skills
+
+With `PY_SKILL_PROMPT=true`, the authenticated `/api/py/skill_prompt` function builds the system note for a recognized slash skill. The Node server sends the command name, title, group, and a boolean that indicates whether the command has arguments. Message text, arguments, chat history, and attachments stay with the chat request. The Python call is bounded to 800 ms. Node builds the same note locally when the Python response is missing or invalid.
+
+Retry and Regenerate resolve the command from the saved message. Professional role selection and tool authorization still run in Node. A skill invoked without arguments uses relevant context first and shows an example if there is no task to perform.
+
+In Vercel Preview, configure `PY_AI_URL` and the sensitive `PY_AI_SECRET` for that environment. Enable `PY_SKILL_PROMPT`, run `/sql-query-writing` with and without text, and retry a saved turn. Confirm the Node fallback when Python is unavailable. Roll back by setting `PY_SKILL_PROMPT=false` and redeploying.
+
+## Full backend migration
+
+The migration target is Python for server-side application and tooling code. The remaining Node services continue to own their current production routes until their Python replacements pass parity, deployment, and rollback checks. The browser still needs JavaScript, which can be generated from TypeScript. HTML, CSS, SQL, and configuration files keep the formats required by their runtimes.
+
+1. Verify the web and embedding transports in Preview and migrate the remaining skills, retrieval, and provider orchestration in small slices.
+2. Establish parity for the server and HTTP routes, including streaming and cancellation, before migrating route ownership.
+3. Verify auth, billing, tenant isolation, file storage, integrations, and background jobs against their existing contracts before switching traffic.
+4. Remove each JavaScript server implementation after its Python replacement passes live checks with a tested rollback. Migrate repository utilities as their inputs and outputs can be tested independently.
 
 ## Browser TypeScript
 

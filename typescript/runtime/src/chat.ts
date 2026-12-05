@@ -200,7 +200,7 @@ const safeModelErrorCode = (kind) => ({
 // opts.stream { onText, reset }: the reply is sent piece by piece as it is written
 // (Stop: opts.signal aborts; what was written so far is kept).
 // `model` is a NasrinAI tier (nasrinai, pro, max, ultra) the caller may pick (see ai/models.js).
-export function createChat({ budget = null, conversations, limiter, uploads = null, mcp = null, codeWorkspace = null, usageLog, provider, models, coding = null, plans = null, policy = null, legal = null, webSearch = null, tools = null, confirmations = null, knowledge = null, memory = null, library = null, projects = null, storage = null, founder = null, productKnowledge = null, semanticCache = null, webAnswers = null, communityLearning = null, crawler = null, readLinkImpl = readLink, crawlSiteImpl = crawlSite, config, logger, now = () => Date.now() }) {
+export function createChat({ budget = null, conversations, limiter, uploads = null, mcp = null, codeWorkspace = null, usageLog, provider, models, coding = null, plans = null, policy = null, legal = null, webSearch = null, tools = null, confirmations = null, knowledge = null, memory = null, library = null, projects = null, storage = null, founder = null, productKnowledge = null, semanticCache = null, webAnswers = null, communityLearning = null, crawler = null, readLinkImpl = readLink, crawlSiteImpl = crawlSite, remoteSkillPrompt = null, config, logger, now = () => Date.now() }) {
   const recordUsage = async (caller, event) => {
     const safe = { ...event };
     const hasTokenCounts = Number.isFinite(Number(safe.inputTokens)) && safe.inputTokens !== undefined
@@ -409,7 +409,10 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
     const metaQuestion = isPastIntent(typed) || isConversationMeta(typed);
     const codingSkill = !movoScoped && !only && !metaQuestion && caller.tenantId === PLATFORM_TENANT_ID
       ? codingSkillFor({ command: skillCommand, message: typed, auto: codingChat, history: fullHistory, attachments: files }) : null;
-    const commandPrompt = codingSkill ? codingSkillPrompt(codingSkill) : skillCommandPrompt(skillCommand);
+    const canUsePythonSkill = !movoScoped && !only && !codingSkill && skillCommand?.kind === 'skill'
+      && caller.tenantId === PLATFORM_TENANT_ID;
+    const renderedSkill = canUsePythonSkill ? await remoteSkillPrompt?.(skillCommand) : null;
+    const commandPrompt = codingSkill ? codingSkillPrompt(codingSkill) : renderedSkill ?? skillCommandPrompt(skillCommand);
     const codingWorkflow = codingChat || Boolean(codingSkill);
     const pro = !movoScoped && !only && !metaQuestion && caller.tenantId === PLATFORM_TENANT_ID ? resolveProfessionals(selection, typed) : null;
     const professional = promptBlock(pro, typed);
