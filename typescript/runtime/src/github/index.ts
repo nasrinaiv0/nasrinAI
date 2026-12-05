@@ -473,7 +473,7 @@ export function createGithub({ config, store, logger = null, fetchImpl = (...a) 
     },
     {
       name: 'github_render_test_screenshot',
-      description: 'Render and test a connected GitHub repository including the current workspace edits. In disposable sandboxes it installs dependencies (no install scripts), runs one test command, starts the preview server, opens it in a real browser, records a short scroll-through video and takes a screenshot. The screenshot and video are shown to the person under your reply automatically; you get the test output, page title and accessibility snapshot. test_command and start_command are each one allowlisted command with no shell operators. viewport: desktop or phone. It never writes to GitHub or deploys. Takes up to about a minute; at most 3 runs per hour.',
+      description: 'Test and render the connected repository with current workspace edits and an optional unified diff in disposable sandboxes. Choose a preview path, phone, tablet or desktop viewport, light or dark mode, and reduced motion. Test and start commands each accept one allowlisted command without shell operators. Returns the test output, accessibility snapshot and measured layout. Screenshots and optional recordings appear under the reply. Use project browser tests for keyboard, interaction, contrast and motion acceptance. Does not write to GitHub or deploy. At most 3 runs per hour.',
       risk: 'read', who: ['user'], timeoutMs: 90_000, longRunning: true, media: true,
       parameters: { properties: {
         repo: { type: 'string', maxLength: 205, pattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' },
@@ -481,7 +481,11 @@ export function createGithub({ config, store, logger = null, fetchImpl = (...a) 
         test_command: { type: 'string', maxLength: 300 },
         start_command: { type: 'string', maxLength: 300 },
         port: { type: 'integer', minimum: 1024, maximum: 65535 },
-        viewport: { type: 'string', enum: ['desktop', 'phone'] },
+        viewport: { type: 'string', enum: ['desktop', 'tablet', 'phone'] },
+        path: { type: 'string', maxLength: 181, pattern: '^/(?!/)[A-Za-z0-9._~/-]*$' },
+        theme: { type: 'string', enum: ['light', 'dark'] },
+        reduced_motion: { type: 'boolean' },
+        patch: { type: 'string', maxLength: 100_000 },
         record_video: { type: 'boolean' }
       }, required: ['repo', 'test_command', 'start_command'] },
       run: (args, ctx) => browserTestRunner.run(args, ctx)

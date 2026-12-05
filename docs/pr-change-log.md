@@ -15,6 +15,12 @@
 - Optional signed, comparable provider evidence can reorder the first choice among eligible paid coding routes. Live OpenRouter capabilities still determine tool compatibility. No live provider scores are bundled. The environment setting is optional, and no database changes are required.
 - The Node suite passed 1,397 tests with one skipped integration test. The browser build, secret scan and diff check passed. Regression tests cover premature model completion, stale refs, preview overlays and benchmark evidence integrity.
 
+## Frontier frontend coding and browser verification — 2026-12-05
+
+- Guide the website workflow through responsive layouts, accessible interaction, complete UI states and transitions that respect reduced motion. Use the current workspace snapshot when running a preview and report whether its requested viewport and media preferences were observed.
+- Add tablet mode, route selection, light and dark preferences, and reduced motion to the browser tool. Apply an optional validated unified diff in the isolated app sandbox before testing. Return layout measurements alongside accessibility and screenshot evidence.
+- Add a Python reference benchmark for phone, tablet and desktop across both color schemes and motion settings. It checks keyboard interaction, focus, overflow, contrast, touch targets and motion, and includes a deliberately regressed fixture.
+
 ## Discover the OpenRouter free chat pool for Quick Free — 2026-12-05
 
 - Quick Free and guest chat can route to newly listed OpenRouter `:free` models that support the request. The live catalog verifies additional IDs and leaves out models that cannot accept text chat, attachments, or tools as required. The built-in candidates remain available when discovery fails.
