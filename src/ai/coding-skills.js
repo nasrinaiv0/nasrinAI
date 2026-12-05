@@ -13,8 +13,9 @@ const SKILLS = Object.freeze({
     steps: [
       'Define the main user journey and its observable acceptance checks. Inspect the existing stack and reuse its components, API conventions, authentication and database helpers. For a new project choose the smallest working stack that meets the brief.',
       'Build in working slices. First define data ownership, validation and the UI/API contract. Implement persistence and an actual server route, then connect the primary UI flow to that route. Verify one save-and-reload flow before adding secondary functionality.',
-      'Design the real responsive interface around the task. Include keyboard access, readable visual hierarchy, and loading, empty, error and success states. Add mock data only as labeled development fixtures.',
-      'Verify backend success, invalid input and authorization cases with isolated tests. Run the relevant build and inspect the rendered interface at desktop and phone widths when the browser tool is available. Fix failures and recheck the edited version.'
+      'Design the responsive interface around the main user action. Reuse the project’s typography, spacing and color tokens. Plan loading, empty, error and success states. Use visible focus, accessible names and touch targets. Add mock data only as labeled development fixtures.',
+      'Use motion to communicate state changes. Prefer short opacity and transform transitions and preserve every action with reduced motion. Keep layouts stable while content loads and expose validation errors beside the relevant fields.',
+      'Verify backend success, invalid input and authorization cases with isolated tests. Check the edited interface on phones, tablets and desktops using available browser tools. Exercise the main flow with keyboard and touch, review contrast, overflow, and reduced motion, and fix failures before rerunning the checks.'
     ]
   }),
   'frontier-code': Object.freeze({

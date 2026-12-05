@@ -1,4 +1,4 @@
-import { inspectCodingArchive, parseCodingCommand, safeRunnerPath } from './runner.js';
+import { inspectCodingArchive, parseCodingCommand, safeRunnerPath, validateCodingPatch } from './runner.js';
 
 // Render, test and show (docs/github.md, "Browser render, test, and
 // screenshot"). For a signed-in person's own connected repository:
@@ -21,12 +21,22 @@ import { inspectCodingArchive, parseCodingCommand, safeRunnerPath } from './runn
 const ROOT = '/vercel/sandbox';
 const WORKSPACE = `${ROOT}/repo`;
 const ARCHIVE_PATH = `${ROOT}/source.tar.gz`;
+const PATCH_PATH = `${ROOT}/changes.patch`;
 const SHOT_PATH = '/tmp/nasrin-shot.jpg';
 const VIDEO_PATH = '/tmp/nasrin-take.webm';
 const MAX_SCREENSHOT_BYTES = 1_500_000;
 const MAX_VIDEO_BYTES = 6_000_000;
 const MAX_TEXT = 1500;
-const VIEWPORTS = { desktop: ['1280', '800'], phone: ['390', '844'] };
+export const PREVIEW_VIEWPORTS = { desktop: ['1280', '800'], tablet: ['768', '1024'], phone: ['390', '844'] };
+const READ_LAYOUT = `(() => {
+  const root = document.documentElement;
+  return {
+    width: innerWidth, height: innerHeight,
+    overflow_px: Math.max(0, root.scrollWidth - root.clientWidth),
+    reduced_motion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    dark_mode: matchMedia('(prefers-color-scheme: dark)').matches
+  };
+})()`;
 
 const trim = (value, max = MAX_TEXT) => {
   const text = String(value || '');
@@ -62,6 +72,15 @@ const isJpeg = (b) => b && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
 const isPng = (b) => b && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
 const isWebm = (b) => b && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3;
 
+export async function readPreviewLayout(cmd) {
+  const result = await cmd(['eval', READ_LAYOUT]).catch(() => null);
+  const layout = result?.json?.data?.result;
+  if (!layout || ![layout.width, layout.height, layout.overflow_px].every((n) => Number.isSafeInteger(n) && n >= 0)
+      || typeof layout.reduced_motion !== 'boolean' || typeof layout.dark_mode !== 'boolean') return null;
+  return { width: layout.width, height: layout.height, overflow_px: layout.overflow_px,
+    reduced_motion: layout.reduced_motion, dark_mode: layout.dark_mode };
+}
+
 export function createBrowserTestRunner({
   downloadArchive, defaultBranch, tokenFor, store, logger = null, snapshotId = null,
   createAppSandbox = null, createBrowserSandbox = null, browserCommand = null, workspaceSnapshot = null
@@ -89,16 +108,23 @@ export function createBrowserTestRunner({
       if (!injected && !snapshotId) {
         return { error: 'browser_not_set_up', message: 'The browser for render and test is not set up yet (AGENT_BROWSER_SNAPSHOT_ID). No repository code was executed.' };
       }
-      let testCommand, startCommand, port;
+      let testCommand, startCommand, port, patch;
+      const path = input?.path ?? '/';
+      const viewport = input?.viewport ?? 'desktop';
       try {
         testCommand = parseCodingCommand(input?.test_command || 'npm test');
         startCommand = parseCodingCommand(input?.start_command || 'npm run dev -- --host 0.0.0.0 --port 3000');
         port = Number(input?.port || 3000);
         if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('Choose a preview port between 1024 and 65535.');
+        if (typeof path !== 'string' || !/^\/(?!\/)[A-Za-z0-9._~/-]{0,180}$/.test(path) || path.split('/').some((part) => part === '.' || part === '..')) throw Error('Choose a path on the preview, such as /settings.');
+        if (!Object.hasOwn(PREVIEW_VIEWPORTS, viewport)) throw Error('Choose desktop, tablet, or phone.');
+        if (input?.theme !== undefined && !['light', 'dark'].includes(input.theme)) throw Error('Choose a light or dark theme.');
+        if (input?.reduced_motion !== undefined && typeof input.reduced_motion !== 'boolean') throw Error('Reduced motion must be true or false.');
       } catch (error) {
         return { error: 'invalid_arguments', message: error.message };
       }
-      const viewport = input?.viewport === 'phone' ? 'phone' : 'desktop';
+      try { patch = validateCodingPatch(input?.patch); }
+      catch (error) { return { error: 'invalid_patch', message: error.message }; }
       const wantVideo = input?.record_video !== false;
       const repo = String(input?.repo || '').trim();
       const refInput = String(input?.ref || '').trim();
@@ -165,6 +191,16 @@ export function createBrowserTestRunner({
           await appSandbox.writeFiles(edited.map((file) => ({ path: WORKSPACE + '/' + file.path, content: Buffer.from(file.content, 'utf8') })));
         }
 
+        if (patch) {
+          stage = 'patch_apply';
+          await appSandbox.writeFiles([{ path: PATCH_PATH, content: Buffer.from(patch) }]);
+          for (const args of [['apply', '--check', PATCH_PATH], ['apply', PATCH_PATH]]) {
+            const applied = await appCommand(appSandbox, 'git', args);
+            if (applied.exitCode !== 0) return { error: 'patch_rejected', stage: 'patch_apply', exit_code: applied.exitCode,
+              stderr: applied.stderr, message: 'The proposed diff did not apply to the isolated workspace. Nothing was rendered.' };
+          }
+        }
+
         stage = 'dependency_detect';
         const pkg = await appCommand(appSandbox, 'test', ['-f', 'package.json'], WORKSPACE);
         if (pkg.exitCode === 0) {
@@ -226,12 +262,20 @@ if (!ready) { try { process.kill(-child.pid, 'SIGTERM'); } catch {} process.exit
         let video = null;
         try {
           const cmd = (args, opts) => deps.browserCommand(browserSandbox, args, opts);
-          await cmd(['set', 'viewport', ...VIEWPORTS[viewport]], { json: false }).catch(() => {});
-          await cmd(['open', previewUrl], { json: false });
+          const [width, height] = PREVIEW_VIEWPORTS[viewport];
+          await cmd(['set', 'viewport', width, height], { json: false });
+          if (input?.theme || input?.reduced_motion !== undefined) {
+            await cmd(['set', 'media', input.theme || 'light', ...(input.reduced_motion === true ? ['reduced-motion'] : [])], { json: false });
+          }
+          await cmd(['open', new URL(path, previewUrl).href], { json: false });
           await cmd(['wait', '1500'], { json: false }).catch(() => {});
           stage = 'browser_inspect';
           const titleResult = await cmd(['get', 'title']).catch(() => null);
           const snapshotResult = await cmd(['snapshot', '-i', '-c'], { json: false }).catch(() => null);
+          const layout = await readPreviewLayout(cmd);
+          const profileVerified = Boolean(layout && layout.width === Number(width) && layout.height === Number(height)
+            && (!input?.theme || layout.dark_mode === (input.theme === 'dark'))
+            && (input?.reduced_motion === undefined || layout.reduced_motion === input.reduced_motion));
           if (wantVideo) {
             // A short scroll-through recording; skipped quietly if the browser
             // cannot record (for example no ffmpeg in the snapshot).
@@ -254,7 +298,8 @@ if (!ready) { try { process.kill(-child.pid, 'SIGTERM'); } catch {} process.exit
           try { await cmd(['close'], { json: false }); } catch {}
           browser = {
             title: trim(titleResult?.json?.data?.title || '', 200),
-            snapshot: trim(snapshotResult?.stdout || '', 2000)
+            snapshot: trim(snapshotResult?.stdout || '', 2000),
+            layout, profile_verified: profileVerified
           };
         } finally {
           try { await browserSandbox.stop(); }
@@ -284,16 +329,18 @@ if (!ready) { try { process.kill(-child.pid, 'SIGTERM'); } catch {} process.exit
           screenshotBytes: shot.length, videoBytes: video ? video.length : 0, tenantId: ctx.tenantId
         });
         return {
-          ok: test.exitCode === 0, repo, ref, viewport, workspace_files: edited.length,
+          ok: test.exitCode === 0, repo, ref, path, viewport,
+          workspace_files: edited.length, patch_applied: Boolean(patch),
           test: { exit_code: test.exitCode, stdout: test.stdout, stderr: test.stderr },
           browser,
           screenshot: media.some((m) => m.type === 'image') ? 'shown to the person under your reply' : 'not saved (no chat)',
           recording: media.some((m) => m.type === 'video') ? 'shown to the person under your reply' : (wantVideo ? 'not available this time' : 'not requested'),
           media,
           duration_ms: Date.now() - started,
-          message: test.exitCode === 0
-            ? 'Rendered and tested. The screenshot (and recording, when there is one) are shown to the person; describe what the page shows from the accessibility snapshot. A green test alone does not prove the UI is correct.'
-            : 'The page rendered, but the test command failed. Show the real test output; the screenshot is shown to the person.'
+          message: (test.exitCode === 0
+            ? 'The page rendered and the test command passed. Use the reported browser evidence when describing the result.'
+            : 'The page rendered, but the test command failed. Report the actual test output.')
+            + (browser.profile_verified ? '' : ' The requested browser profile was not confirmed.')
         };
       } catch (error) {
         const detail = safeError(stage, error);

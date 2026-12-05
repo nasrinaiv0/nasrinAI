@@ -15,6 +15,12 @@
 - Optional signed, comparable provider evidence can reorder the first choice among eligible paid coding routes. Live OpenRouter capabilities still determine tool compatibility. No live provider scores are bundled. The environment setting is optional, and no database changes are required.
 - The Node suite passed 1,397 tests with one skipped integration test. The browser build, secret scan and diff check passed. Regression tests cover premature model completion, stale refs, preview overlays and benchmark evidence integrity.
 
+## Frontier frontend coding and browser verification — 2026-12-05
+
+- Guide the website workflow through responsive layouts, accessible interaction, complete UI states and transitions that respect reduced motion. Use the current workspace snapshot when running a preview and report whether its requested viewport and media preferences were observed.
+- Add tablet mode, route selection, light and dark preferences, and reduced motion to the browser tool. Apply an optional validated unified diff in the isolated app sandbox before testing. Return layout measurements alongside accessibility and screenshot evidence.
+- Add a Python reference benchmark for phone, tablet and desktop across both color schemes and motion settings. It checks keyboard interaction, focus, overflow, contrast, touch targets and motion, and includes a deliberately regressed fixture.
+
 ## Discover the OpenRouter free chat pool for Quick Free — 2026-12-05
 
 - Quick Free and guest chat can route to newly listed OpenRouter `:free` models that support the request. The live catalog verifies additional IDs and leaves out models that cannot accept text chat, attachments, or tools as required. The built-in candidates remain available when discovery fails.
@@ -69,6 +75,16 @@
 - Pin a dev-only TypeScript compiler and have `npm test` reject a stale generated asset. No runtime package, Node version, database, hosting configuration, authorization, secret, or data-policy change. Revert the PR to roll back.
 - Verified in a Node 22 Vercel Sandbox: strict browser build, two bootstrap regression tests, intentional stale output rejection, reproducible generated output, and zero npm audit findings. The malformed-storage test reproduced the bug against the old script. Full GitHub CI and preview checks are tracked by the draft PR.
 - **Navigation regression follow-up:** The first CI run caught a test that matched the old JavaScript source text. Verify the generated script in a browser-like JavaScript context so missing, false and string values keep the bar hidden, while a saved boolean true opts in. All eight local theme and navigation tests passed; refreshed PR CI covers the full suite.
+
+## PR #733 — import Superpowers development skills — 2026-12-04
+
+- **Skill import commit `302008dad3b7f42cbd0fae1d21c98aa18ff569b8`:** Add the 15 published Superpowers skill packages under `.agents/skills/` from `obra/superpowers@22f0b463e7a5e579904dd6211a520321035526f7`. Preserve the 80 upstream skill files, their executable modes, and the MIT license. Update the directory index. All 27 existing skills remain available.
+- **Impact:** The skills are discoverable by compatible development agents. The import includes optional helpers and excludes plugin manifests and hooks. It changes no app routes, authentication, database schema, production configuration, or dependencies.
+- **Verification:** Compared upstream and destination blob hashes and modes, validated all 15 skill headers, and passed syntax checks for nine Bash files and three JavaScript files. The initial CI test and database jobs passed. Documentation Gate flagged the missing entry, and the dependency audit flagged `cross-spawn@7.0.6` from the unchanged base lockfile.
+- **Documentation follow-up:** This entry records the initial import and resolves the missing-changelog finding. The latest PR checks remain the release gate. Roll back by reverting PR #733.
+- **Dependency audit follow-up:** Sync the merged fix from PR #734 into this branch. The synced lockfile uses `cross-spawn@7.1.2`, and the existing audit threshold remains in force.
+- **Python integrity check:** Preserve the pinned Superpowers files and add a standard-library check for the 15 skill entrypoints and license. Sync the latest main Python test workflow so it runs the new check. Python 3.12 validated the real import and passed five tests, including missing and malformed metadata fixtures. No website or deployment changes.
+- **Release review:** The pinned archive matches the 80 imported files and executable modes and the MIT license. The Python integrity check reads metadata only. App runtime source and developer-tool discovery paths are separate.
 
 ## Python web services and browser stability — 2026-12-04
 
