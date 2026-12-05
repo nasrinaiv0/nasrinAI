@@ -4900,6 +4900,20 @@
 
   // Code "Copy" buttons and step ticks inside replies.
   log.addEventListener('click', async (e) => {
+    // Artifacts (docs/artifacts.md): Preview HTML/SVG, Run JavaScript in the isolated
+    // frame, Run Python in the server sandbox (signed-in people only).
+    const artifact = e.target.closest('.code-preview, .code-run');
+    if (artifact) {
+      const block = artifact.closest('.code-block');
+      const source = block?.querySelector('.code-copy')?.dataset.copy || '';
+      window.NasrinArtifact?.open({
+        block, kind: artifact.dataset.kind, code: source,
+        runRemote: async (language, code) => (await api('/v1/code/run', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language, code })
+        })).result
+      });
+      return;
+    }
     const code = e.target.closest('.code-copy');
     if (code) {
       if (await copyText(code.dataset.copy || '')) { code.textContent = 'Copied'; setTimeout(() => { code.textContent = 'Copy'; }, 1400); }
