@@ -120,6 +120,12 @@
 - Cost: Luna is a paid model; it runs only when every free model has failed, which is the behaviour already documented in `src/ai/policy.js` and the model registry. Rollback: revert.
 - Not changed here: the four Nemotron `:free` IDs in `src/config.js` are no longer in OpenRouter's live catalog (they fail locally at no cost); replacing them needs a live catalog check (the manual "Verify OpenRouter models" workflow).
 
+## Adaptive dialog dimensions for mobile, tablet and desktop — 2026-12-05
+
+- Scope: `public/app.css`, `scripts/qa-responsive-panels.mjs`, and synthetic screenshot evidence in `docs/evidence/responsive-panels/`. Replace fixed 26rem tablet/desktop dialog widths with shared responsive sizing tokens. Mobile retains bottom sheets; tablet uses 448px sign-in, 512px general dialogs and 576px library at 768px; desktop uses 480px, 608px and 704px respectively at 1440px. Limit tall settings/plans/history panels to the available dynamic viewport and use screen-appropriate spacing. Existing animation, reduced-motion behavior, markup, legal content and permissions are preserved.
+- Reproduced the original fixed widths and short-viewport overflow in real Chromium. After settling animations, baseline settings/plans extended below 1280x640 and 844x390; candidate passed 56 geometry checks across 7 viewports and 8 dialog types. Browser layout fixture blocks app.js to isolate HTML/CSS from asynchronous state; not a full interaction or live authentication test. Captured and inspected three settled sign-in screenshots (resized JPEG copies for evidence). No real accounts, data or external AI calls.
+- Rechecked against the TypeScript runtime baseline in Chromium and Playwright WebKit. The layout fixture isolates the shipped HTML and CSS. Signed-in dialog behavior and native Safari were outside this fixture. The QA script now has a canonical TypeScript source and retains its existing runner path.
+
 ## UI fixes: welcome screen, desktop header, consent dialog — 2026-12-04
 
 - Owner report (photo of nasrinai.com on a laptop): the message box covered "Hi, I'm Nasrin." Reproduced locally at 1280×640: the desktop composer was lifted a fixed 150px while the chat only reserved room for the composer itself.
