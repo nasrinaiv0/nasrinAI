@@ -1,13 +1,26 @@
-## Audit and harden the Python Google search draft — 2026-12-05
+## TypeScript runtime source baseline — 2026-12-05
 
-- Bring the Google Search draft up to main. Keep the flag disabled by default, give Python and JavaScript one search deadline, and retry in JavaScript only after an explicit configuration or authentication refusal before Google dispatch. Use the Node normalizer for both transports and share the parity fixture between Node and Python. No database, retention, or public API changes.
-- Node 22 reported 1,395 passes and one skip. The 44 Python AI tests, browser build, generated asset check, JavaScript syntax, secret scan, npm audit, and PostgreSQL 16 migration replay passed. Live Google in Preview remains unverified. Google plans to discontinue Custom Search JSON API on January 1, 2027.
+- Make TypeScript the editable source for executable Node, browser, script, and test files. Preserve existing runtime and deployment paths as generated artifacts. Generate the existing strict browser assets separately. Gate tests on source parity and keep generated tests as the only test entry points.
+- Includes pinned development-only Node declarations. Preserve the current application and deployment contracts.
 
-## Python Google Custom Search — 2026-12-05
+## Add first-party coding workflows and full-stack verification — 2026-12-05
 
-- Port the Google Custom Search request and response adapter to Python. The private Vercel handler accepts only the normalized query and reads Google credentials from its environment. Node shares link normalization and filtering across both transports.
-- `PY_GOOGLE_SEARCH` defaults to off. Deploy to Preview to exercise the optional Python path, and set the flag to false to revert to JavaScript. OpenRouter still supplies primary web search. No schema changes or new storage.
-- Verified locally with `npm test` (1,374 passed, one skipped), the Python AI suite (43 passed), and the browser TypeScript build. Live Google verification requires a configured Preview.
+- Added six NasrinAI coding workflows for websites, implementation, debugging, review, tests and migrations. The composer exposes slash commands, and Code selects a matching workflow for recognizable requests and continuations. The website workflow connects persistence, API routes and responsive UI in testable steps.
+- Reuse the existing authorized workspace, sandbox, model policy and budgets. A coding workflow that edits files and stops early gets one verification reminder. Sandbox command and browser checks resolve the workspace ref, and browser previews include the actual edited files.
+- Optional signed, comparable provider evidence can reorder the first choice among eligible paid coding routes. Live OpenRouter capabilities still determine tool compatibility. No live provider scores are bundled. The environment setting is optional, and no database changes are required.
+- The Node suite passed 1,397 tests with one skipped integration test. The browser build, secret scan and diff check passed. Regression tests cover premature model completion, stale refs, preview overlays and benchmark evidence integrity.
+
+## Discover the OpenRouter free chat pool for Quick Free — 2026-12-05
+
+- Quick Free and guest chat can route to newly listed OpenRouter `:free` models that support the request. The live catalog verifies additional IDs and leaves out models that cannot accept text chat, attachments, or tools as required. The built-in candidates remain available when discovery fails.
+- All OpenRouter attempts continue to require no-training routing. Existing request limits, paid-tier rules, and GPT-6 Luna and direct-provider fallback behavior remain in effect.
+- The routing regression exercises two newly listed free models and verifies that both requests deny training when the first returns a data-policy error. The full Node suite passed 1,393 tests and skipped one. No migrations or environment changes are required.
+
+## Require no-training routing on OpenRouter — 2026-12-05
+
+- NasrinAI sends `provider.data_collection: "deny"` on all OpenRouter inference requests, including free chat, web research, media generation, speech, transcription, decisions, embeddings and reranking. Existing provider preferences are respected within OpenRouter's data policy. An OpenRouter route without an eligible endpoint returns an availability error.
+- Retired the `OPENROUTER_DATA_COLLECTION` setting. Existing deployments automatically use the stricter policy after release. Updated the privacy notice to version `2026-12-05`. Provider data retention for other purposes remains subject to provider terms.
+- Verified against the public OpenRouter API schema. The Node suite passed 1,393 tests and skipped one. The browser build and secret scan passed. Tests used mock inference responses. No database or deployment configuration changes are required.
 
 ## Agentic Intelligence 2.0: stop queued tool execution — 2026-12-05
 
@@ -44,6 +57,24 @@
 ## Frontier benchmark integrity foundation — 2026-12-05
 
 - Extend existing benchmark with an unmeasured 14-area catalog and offline CLI. Reject malformed, inconsistent, duplicate and empty evidence without publishing invalid scores or deltas. Record baseline and review gates in docs/frontier-intelligence.md. No routing, UI, dependency, legal or database changes.
+
+## Browser TypeScript pilot: theme bootstrap - 2026-12-04
+
+- Move the early appearance script to `browser/theme.ts`. Keep the generated classic script at `public/theme.js` so existing HTML and Vercel CDN routes continue to load it. A malformed browser preference now leaves the other saved preferences intact.
+- Pin a dev-only TypeScript compiler and have `npm test` reject a stale generated asset. No runtime package, Node version, database, hosting configuration, authorization, secret, or data-policy change. Revert the PR to roll back.
+- Verified in a Node 22 Vercel Sandbox: strict browser build, two bootstrap regression tests, intentional stale output rejection, reproducible generated output, and zero npm audit findings. The malformed-storage test reproduced the bug against the old script. Full GitHub CI and preview checks are tracked by the draft PR.
+- **Navigation regression follow-up:** The first CI run caught a test that matched the old JavaScript source text. Verify the generated script in a browser-like JavaScript context so missing, false and string values keep the bar hidden, while a saved boolean true opts in. All eight local theme and navigation tests passed; refreshed PR CI covers the full suite.
+
+## Audit and harden the Python Google search draft — 2026-12-05
+
+- Bring the Google Search draft up to main. Keep the flag disabled by default, give Python and the Node fallback one search deadline, and retry in Node only after an explicit configuration or authentication refusal before Google dispatch. Use the Node normalizer for both transports and share the parity fixture between Node and Python. No database, retention, or public API changes.
+- Node 22 reported 1,395 passes and one skip. The 44 Python AI tests, browser build, generated asset check, JavaScript syntax, secret scan, npm audit, and PostgreSQL 16 migration replay passed. Live Google in Preview remains unverified. Google plans to discontinue Custom Search JSON API on January 1, 2027.
+
+## Python Google Custom Search — 2026-12-05
+
+- Port the Google Custom Search request and response adapter to Python. The private Vercel handler accepts only the normalized query and reads Google credentials from its environment. Node shares link normalization and filtering across both transports.
+- `PY_GOOGLE_SEARCH` defaults to off. Deploy to Preview to exercise the optional Python path, and set the flag to false to restore the Node transport. OpenRouter still supplies primary web search. No schema changes or new storage.
+- Verified locally with `npm test` (1,374 passed, one skipped), the Python AI suite (43 passed), and the browser TypeScript build. Live Google verification requires a configured Preview.
 
 ## Python web services and browser stability — 2026-12-04
 
@@ -3272,3 +3303,16 @@ The original test used over-escaped regular expressions. The test is being simpl
 - Security and integrity requirements include tenant-scoped RLS, server-side authorization, PII minimization, idempotent event ingestion, retries/replay/reconciliation, formula-injection protection, and keeping MOVO financial data isolated by default.
 - This is documentation only: spreadsheet runtime implementation, database/RLS integration, event capture, UI, and production behavior are not implemented or verified by this change.
 - PR #726, branch `docs/clone-spreadsheets-dashboard-upgrade`. CI passed on the documentation commit; the Documentation Gate failed because this required changelog entry was absent. This entry addresses that gate failure; rerun CI to verify.
+
+## Reconcile the historical audit ledger with main — 2026-12-05
+
+- Preserve the current release summary and restore the October audit as dated evidence. Repair relative links to the archived check records. Documentation only.
+
+## Monitoring checkpoint — 2026-10-30 15:08 Asia/Manila
+
+- Reconciled the central audit ledger with main after merges #713 (coding workspace/time guard), #714 (batched commands and sandbox reuse), and #715 (parallel read-only tools, up to four pictures, up to ten file blocks).
+- Exact-head CI and Documentation Gates passed for all three merged PRs; main push CI #41012161842 passed. Full test totals were 1,287/1,286 pass/0 fail/1 skipped for #713; 1,294/1,293/0/1 for #714; and 1,297/1,296/0/1 for #715.
+- Production deployment dpl_HiEJFRKoymqDcVX2PMN88GmCtBqY is READY at main SHA 85db3be07e8fa895a835fa7736e2de8ea07b9ed5; root, app.js and creative-intent.js return HTTP 200. This is static delivery evidence, not authenticated feature QA.
+- PR #716 adds a planning-only Video Studio adoption backlog with explicit GPL-3.0-only licensing precautions and tenant/project isolation acceptance criteria. Its initial Documentation Gate failed for a missing changelog entry; commit bfc83e87e47e142c5d93096013ade2d4e635958d added the entry, and corrected-head CI #41018566624 plus Documentation Gate #41018566645 passed.
+- Rate-limit hardening remains open: src/tools/agent.js limited() returns true when store.rateHit is absent. Supported stores implement the method, so this is a defense-in-depth gap, not a demonstrated production exploit.
+- Ledger branch refresh is documentation-only; PR #712 remains open/draft and exact-head validation is required after the current-main reconciliation.

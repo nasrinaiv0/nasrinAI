@@ -141,7 +141,7 @@ export function buildApp({ config, logger }) {
   const effective = { ...config, guestSecret };
   const openRouterTelemetry = createOpenRouterTelemetry({ url: config.supabaseUrl, secretKey: config.supabaseSecretKey, logger });
   const regionalAnalytics = createRegionalAnalytics({ url: config.supabaseUrl, serviceKey: config.supabaseSecretKey, hashSecret: process.env.REGIONAL_ANALYTICS_HASH_SECRET || config.supabaseSecretKey, logger, platformTenantId: PLATFORM_TENANT_ID });
-  const openRouterClient = config.ai.openrouterApiKey ? createOpenRouterClient({ apiKey: config.ai.openrouterApiKey, onTelemetry: openRouterTelemetry, dataCollection: config.ai.openrouterDataCollection }) : null;
+  const openRouterClient = config.ai.openrouterApiKey ? createOpenRouterClient({ apiKey: config.ai.openrouterApiKey, onTelemetry: openRouterTelemetry }) : null;
   const gateway = createGateway({ store, guestSecret, verifyUser });
   // Integration storage needs the Supabase database; the in-memory dev store has none.
   const integrations = typeof store.request === 'function' ? createIntegrationStore({ store }) : null;
@@ -175,7 +175,8 @@ export function buildApp({ config, logger }) {
   // Shared USD ledger for model calls (AI_BUDGET_* in Vercel; migration 025).
   const reasoningBudget = createBudget({ store, config: effective, logger });
   const policy = provider && config.ai.routing.mode === 'smart'
-    ? createPolicy({ config: effective, provider, budget: reasoningBudget, logger })
+    ? createPolicy({ config: effective, provider, budget: reasoningBudget, logger,
+      codingEvidence: config.ai.routing.codingEvidence })
     : null;
   const googleWebSearch = config.web.googleApiKey && config.web.googleEngineId
     ? createGoogleWebSearch({

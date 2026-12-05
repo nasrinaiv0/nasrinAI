@@ -151,18 +151,19 @@ Provider-side billing dashboards and invoices are authoritative for actual costs
 
 With `OPENROUTER_API_KEY` configured, the requested DeepSeek V4/V4.1 Flash, GLM 5.3 Flash, MiMo V2.6 Flash/Pro, GPT-6 Luna/Luna Pro, Claude Haiku 5.5, Qwen3.8 Flash/27B, and Ling 3.1 Flash models are active default candidates for paid tiers. Task-aware ordering and existing capability, privacy, tier, and quota checks still apply. Provider-reported usage and billing remain authoritative.
 
-Quick/guest prefers a separately configured direct-provider model only when the exact model is explicitly listed in that provider's `*_FREE_MODELS` allowlist. Eligible OpenRouter `:free` models are the next fallback, and the single `openai/gpt-6-luna` OpenRouter route remains the final emergency fallback. Luna Pro, MiMo Pro, and other paid-tier candidates are never eligible for Quick, including with a `ROUTE_LEVEL_n` override. Catalog presence is not proof of account-level availability; authenticated live smoke tests are required before each endpoint can be called verified.
+Quick Free and guest chat can use every task-compatible `:free` model in OpenRouter's live catalog. OpenRouter enforces no-training routing on each attempt. Separately configured direct-provider fallbacks still require exact matches in their `*_FREE_MODELS` allowlists. GPT-6 Luna remains the designated paid route for heavy requests and the emergency backup for simple chat.
 
 
 ## Live OpenRouter model discovery
 
 When OpenRouter is configured, paid-tier routing supplements the maintained shortlist
 with models discovered from OpenRouter's live `/models?output_modalities=all`
-catalog. Discovery is capability-filtered: general routes require text output,
+catalog. Discovery is capability-filtered: general routes require text input and output,
 vision requests require image input, tool-using requests require advertised tool
 support, and specialized Decisions, image, video, audio, embedding, reranking, and
-PDF tasks are not treated as ordinary chat routes. Quick/guest remain on the
-explicit Nemotron-first and emergency allowlist.
+PDF tasks are not treated as ordinary chat routes. Quick Free and guest discovery
+admits live `:free` variants as they are listed. Configured free models outside
+the built-in set also need a match in the live capability catalog.
 
 Live discovery means a model is eligible to be attempted; it does **not** mark the
 model as live-tested or guarantee account access, provider uptime, or quota. Catalog
