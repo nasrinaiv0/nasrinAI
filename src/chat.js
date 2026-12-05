@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { HttpError } from './http/errors.js';
 import { checkOutcome, repairNote, MAX_REPAIR_ROUNDS } from './auto-repair.js';
 import { resolveSkillCommand, skillCommandPrompt } from './skill-commands.js';
+import { codingSkillFor, codingSkillPrompt } from './ai/coding-skills.js';
 import { ProviderError } from './ai/provider.js';
 import { buildSystemPrompt, fitHistory, isComparison } from './ai/prompt.js';
 import { cleanReply, cleanUserText, keepIdentity, cleanPiece } from './ai/output.js';
@@ -41,6 +42,8 @@ export const MAX_TOOL_ROUNDS = 4;
 // Tools the model asks for in one step run together when they are safe to.
 export const MAX_PARALLEL_TOOLS = 4;
 const SEQUENTIAL_TOOLS = new Set(['code_edit', 'code_write', 'code_revert', 'remember']);
+const WORKSPACE_EDITS = new Set(['code_edit', 'code_write', 'code_revert']);
+const VERIFICATION_COMMAND = /^(?:(?:npm|pnpm|yarn|make)\s+(?:run\s+)?(?:[\w-]+:)?(?:test|tests|check|build|lint|typecheck)|(?:npx\s+)?(?:tsc|vitest|jest|pytest|eslint)|node\s+--test|python3?\s+-m\s+(?:pytest|unittest))(?=[:\s]|$)/i;
 export function parallelSafe(reg, name) {
   const info = reg.get?.(name);
   return Boolean(info) && info.risk === 'read' && !SEQUENTIAL_TOOLS.has(name);
@@ -312,9 +315,8 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
     let selection = config.professional?.enabled === false ? null : readSelection(body.professional);
     // Skill slash commands (/sql-query-optimization, /as-ceo …): a short system
     // note, or the chosen professional when none was picked. Never extra access.
-    const skillCommand = typed ? resolveSkillCommand(typed) : null;
+    let skillCommand = typed ? resolveSkillCommand(typed) : null;
     if (skillCommand?.kind === 'profession' && !selection && config.professional?.enabled !== false) selection = readSelection({ enabled: true, mode: 'single', ids: [skillCommand.id] });
-    const commandPrompt = skillCommandPrompt(skillCommand);
     let codeFile = null;
     if (body.code_lines !== undefined && body.code_file_id === undefined) throw new HttpError(400, 'invalid_code_lines', 'Choose a code file before selecting lines.');
     if (body.code_file_id !== undefined) {
@@ -378,6 +380,7 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
       if (regenerate) {
         userMessage = recent[lastUser];
         typed = message = userMessage.content;
+        skillCommand = resolveSkillCommand(typed);
       } else {
         await conversations.removeMessage(conv, editId);
       }
@@ -404,6 +407,10 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
     // A "knowledge only" business: only its own documents, nothing from outside.
     const only = caller.tenant?.knowledgeOnly === true;
     const metaQuestion = isPastIntent(typed) || isConversationMeta(typed);
+    const codingSkill = !movoScoped && !only && !metaQuestion && caller.tenantId === PLATFORM_TENANT_ID
+      ? codingSkillFor({ command: skillCommand, message: typed, auto: codingChat, history: fullHistory, attachments: files }) : null;
+    const commandPrompt = codingSkill ? codingSkillPrompt(codingSkill) : skillCommandPrompt(skillCommand);
+    const codingWorkflow = codingChat || Boolean(codingSkill);
     const pro = !movoScoped && !only && !metaQuestion && caller.tenantId === PLATFORM_TENANT_ID ? resolveProfessionals(selection, typed) : null;
     const professional = promptBlock(pro, typed);
     const fastGreeting = smart && caller.tenantId === PLATFORM_TENANT_ID && SMALL_TALK.test(typed.trim())
@@ -471,9 +478,9 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
         });
         if (refs.length) reply = reply.trimEnd() + '\n\n**Sources**\n' + refs.join('\n');
       }
-      if (!codeFile && !codingChat && typeof reply === 'string') reply = documentFiles(reply, askedText);
+      if (!codeFile && !codingWorkflow && typeof reply === 'string') reply = documentFiles(reply, askedText);
       // The coding chat never shows question cards: a stray [[ask]] block becomes plain questions.
-      if (codingChat && typeof reply === 'string') reply = plainAsks(reply);
+      if (codingWorkflow && typeof reply === 'string') reply = plainAsks(reply);
       // Persistence boundary: store only the same sanitized, identity-checked,
       // bounded user-facing text that may be returned to the caller. Never save
       // raw provider output or internal/tool context through this path.
@@ -522,7 +529,7 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
       }
       // Guest learning follows the first-use acknowledgement; signed-in learning remains preference-gated. Capture stays filtered, bounded, and failure-isolated.
       if (!movoScoped && communityLearning && choice.tier === 'nasrinai') {
-        await tryOptional('community_learning', () => communityLearning.capture({ caller, question: typed, answer: reply, eligible: !files.length && !codeFile && !codingChat && !webSources.length && !MAY_NEED_TOOLS.test(typed) && !GITHUB_ASK.test(typed) && !GOOGLE_ASK.test(typed) }));
+        await tryOptional('community_learning', () => communityLearning.capture({ caller, question: typed, answer: reply, eligible: !files.length && !codeFile && !codingWorkflow && !webSources.length && !MAY_NEED_TOOLS.test(typed) && !GITHUB_ASK.test(typed) && !GOOGLE_ASK.test(typed) }));
       }
       return { conversation_id: conv.id, user_message_id: userMessage.id, model: choice.tier, message: publicMessage(assistant), response_metadata: responseMetadata, ...(movoScoped ? { context_scope: 'movo' } : {}), ...(codeFile ? { code_file: { id: codeFile.id, title: codeFile.title, hidden_lines: codeFile.masked } } : {}), professionals: pro ? pro.active : [], ...(fromLibrary.length ? { library: fromLibrary } : {}), ...(project ? { project: { id: project.id, name: project.name } } : {}), ...(pending ? { pending_action: pending } : {}) };
     };
@@ -533,9 +540,10 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
       await recordUsage(caller, { provider: 'local-policy', model: 'product-safety', outcome: 'ok', task: 'product_security', level: 0, costUsd: 0 });
       return finish(productRefusal);
     }
+    if (codingSkill?.help) return finish(codingSkill.help);
 
     // Tier 0: questions code can answer exactly need no model at all.
-    if (smart && !files.length && !only) {
+    if (smart && !files.length && !only && !codingSkill) {
       const logic = answerWithLogic(typed);
       if (logic) {
         await recordUsage(caller, { provider: 'logic', model: 'rules', outcome: 'ok', task: logic.kind, level: 0, costUsd: 0 });
@@ -545,7 +553,7 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
     // Asking for a file or a long document needs room: the reply may use more tokens than usual.
     const minTokens = blocks && !voice && FILE_WORDS.test(typed) ? config.ai.fileReplyMinTokens : 0;
     // Smart routing decides the level, and with it how much history and reply length.
-    const plan = smart ? policy.plan({ tier: choice.tier, paidQuick: choice.tier === 'nasrinai' && accountPlan !== 'free', message: typed, history: fullHistory, attachments: files, movoScoped }) : null;
+    const plan = smart ? policy.plan({ tier: choice.tier, paidQuick: choice.tier === 'nasrinai' && accountPlan !== 'free', message: typed, history: fullHistory, attachments: files, movoScoped, codingSkill }) : null;
     activePlan = plan;
     const history = fitHistory(fullHistory, plan ? plan.historyChars : config.ai.historyChars);
     // A comparison request (or Regenerate on one): the reply leads with a table.
@@ -707,7 +715,7 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
     // is set up and allowed by token/abuse limits.
     // Also used after a draft answer that admits it lacks current facts (GAP).
     let webTried = false;
-    const webAllowed = () => smart && !movoScoped && !only && webSearch && !files.length && !links.length && !isPastIntent(typed) && !isConversationMeta(typed);
+    const webAllowed = () => smart && !codingSkill && !movoScoped && !only && webSearch && !files.length && !links.length && !isPastIntent(typed) && !isConversationMeta(typed);
     async function webAnswer() {
       webTried = true;
       if (!(await limiter.web(caller))) return null;
@@ -716,7 +724,7 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
       let webReservation = null;
       let webProviderStarted = false;
       try {
-        const webSystem = buildSystemPrompt({ now: new Date(started), blocks, voice, memory: caller.actor.type === 'user' ? caller.prefs?.memory === true : null, web: Boolean(webSearch), asks: !codingChat, compare }) + locationPrompt + screenPrompt + imagePrompt + commandPrompt;
+        const webSystem = buildSystemPrompt({ now: new Date(started), blocks, voice, memory: caller.actor.type === 'user' ? caller.prefs?.memory === true : null, web: Boolean(webSearch), asks: !codingWorkflow, compare }) + locationPrompt + screenPrompt + imagePrompt + commandPrompt;
         const webMessages = config.ai.redactExternal ? history.map((m) => ({ role: m.role, content: redactForProvider(m.content) })) : history;
         const webInputEstimate = estimateTokens(webSystem) + webMessages.reduce((n, m) => n + estimateTokens(m.content || ''), 0);
         webReservation = await limiter.reserveTokens(caller, Math.ceil((webInputEstimate * 2 + 1200) * 2));
@@ -772,7 +780,7 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
     if (smart) {
       // The tools this caller may use, when the message may need one.
       // `tools` is a registry, or a toolbox giving each business its own (connectors).
-      const reg = tools && !movoScoped && !only && (MAY_NEED_TOOLS.test(typed) || GITHUB_ASK.test(typed) || GOOGLE_ASK.test(typed) || AGENT_ASK.test(typed) || codingChat || Boolean(mcp?.mentions(typed))) ? (tools.forCaller ? await tools.forCaller(caller) : tools) : null;
+      const reg = tools && !movoScoped && !only && (MAY_NEED_TOOLS.test(typed) || GITHUB_ASK.test(typed) || GOOGLE_ASK.test(typed) || AGENT_ASK.test(typed) || codingWorkflow || Boolean(mcp?.mentions(typed))) ? (tools.forCaller ? await tools.forCaller(caller) : tools) : null;
       const toolSpecs = reg ? reg.specsFor(caller) : [];
       if (reg && codeWorkspace) codeWorkspace.begin(workspaceCtx, fullHistory);
       // A first, public, simple question asked before may be answered from
@@ -784,7 +792,7 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
       // the Library, a pasted secret, or when the person pressed Regenerate.
       const codingTask = plan.task === 'coding' || plan.task === 'debugging';
       const secretInside = typed.split('\n').some((line) => looksSecret(line));
-      const cacheable = !movoScoped && !(toolSpecs.length || extra.length || pro || voice || codeFile || codingChat || regenerate || secretInside || locationPrompt || screenPrompt);
+      const cacheable = !movoScoped && !(toolSpecs.length || extra.length || pro || voice || codeFile || codingWorkflow || regenerate || secretInside || locationPrompt || screenPrompt);
       // The page's block-rich response format is cacheable too, but must never
       // share an exact or semantic cache entry with plain API responses.
       // Comparison replies (tables) get their own entries, so an older answer
@@ -840,10 +848,11 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
         outcome: f.outcome, task: plan.task, level: f.level, costUsd: f.costUsd, costSource: Number.isFinite(f.costUsd) ? 'provider_reported' : null, escalated: f.escalated,
         reservationId: f.reservationId, spendReservationId: f.spendReservationId
       }); };
-      let req = { ...(minTokens ? { minTokens } : {}), system: buildSystemPrompt({ now: new Date(started), knowledgeOnly: only, professional, project: projectText, blocks, voice, memory: caller.actor.type === 'user' ? caller.prefs?.memory === true : null, web: Boolean(webSearch) && !movoScoped, asks: !codingChat, compare }) + locationPrompt + screenPrompt + imagePrompt + (movoScoped ? '' : commandPrompt) + (codeFile || codingChat ? '\n\n' + CODING_RULE : '') + (codingChat ? codingRules : '') + movoScopeRule, messages: history, attachments: media, ...(toolSpecs.length ? { tools: toolSpecs } : {}), ...streamReq, ...(opts.signal ? { signal: opts.signal } : {}) };
+      let req = { ...(minTokens ? { minTokens } : {}), system: buildSystemPrompt({ now: new Date(started), knowledgeOnly: only, professional, project: projectText, blocks, voice, memory: caller.actor.type === 'user' ? caller.prefs?.memory === true : null, web: Boolean(webSearch) && !movoScoped, asks: !codingWorkflow, compare }) + locationPrompt + screenPrompt + imagePrompt + (movoScoped ? '' : commandPrompt) + (codeFile || codingWorkflow ? '\n\n' + CODING_RULE : '') + (codingWorkflow ? codingRules : '') + movoScopeRule, messages: history, attachments: media, ...(toolSpecs.length ? { tools: toolSpecs } : {}), ...streamReq, ...(opts.signal ? { signal: opts.signal } : {}) };
       activeReq = req;
       activeStartedAt = started;
       let usedTools = false;
+      let verificationPending = false;
       const toolMedia = [];   // screenshots and recordings a tool saved: shown above the reply
       mapResults = [];   // structured Google Maps results rendered directly inside the chat
       const prChips = new Map();   // one per pull request
@@ -854,7 +863,7 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
       try {
         const pipeline = config.ai.routing.codingPipeline;
         const eligible = config.ai.routing.costOptimizedCodingEnabled === true
-          && codingChat
+          && codingWorkflow
           && ['coding', 'debugging'].includes(plan.task)
           && ['max', 'ultra'].includes(plan.tier)
           && plan.sensitive === false
@@ -987,7 +996,7 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
 
       // The planning council remains a separate feature for non-coding tasks.
       try {
-        if (!codingChat && config.ai.routing.planningCouncilEnabled === true) {
+        if (!codingWorkflow && config.ai.routing.planningCouncilEnabled === true) {
           const usedCouncilModels = new Set();
           const council = await runPlanningCouncil({
             enabled: true,
@@ -1094,26 +1103,33 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
         // The model asked for tools: code runs them (the registry decides what
         // is allowed), the results go back, and the model answers. Bounded:
         // MAX_TOOL_ROUNDS, and the last round must answer in words.
-        const toolRounds = codingChat ? CODING_TOOL_ROUNDS : MAX_TOOL_ROUNDS;
+        const toolRounds = codingWorkflow ? CODING_TOOL_ROUNDS : MAX_TOOL_ROUNDS;
         let lastCheck = null;
         let repairs = 0;
         let outOfTime = false;
+        let verificationNudged = false;
         for (let round = 1; round <= toolRounds; round++) {
+          if (opts.signal?.aborted) throw new ProviderError('stopped', 'stopped by the person');
           if (!run.result.toolCalls?.length) {
             // Automatic failure detection: the model wants to finish while the
             // last check it ran failed in a way code can fix. Send it back once
             // more (bounded) instead of delivering an unverified answer.
-            if (!(codingChat && lastCheck?.fixable && repairs < MAX_REPAIR_ROUNDS && round < toolRounds && !outOfTime && now() - requestStartedAt < TOOL_TIME_BUDGET_MS)) break;
-            repairs += 1;
-            const failedCheck = lastCheck;
-            lastCheck = null;
+            if (!codingWorkflow || !req.tools?.length || pending || round >= toolRounds || outOfTime || now() - requestStartedAt >= TOOL_TIME_BUDGET_MS) break;
+            let nextStep;
+            if (lastCheck?.fixable && repairs < MAX_REPAIR_ROUNDS) {
+              nextStep = repairNote(lastCheck, ++repairs);
+              lastCheck = null;
+            } else if (verificationPending && !verificationNudged) {
+              verificationNudged = true;
+              nextStep = 'The latest workspace edits have no passing verification yet. Run the project’s relevant test, build or render check against the edited files. If it cannot run, state the specific blocker and which behavior remains unverified.';
+            } else break;
             await recordUsage(caller, {
               provider: run.result.provider || run.spec.provider, model: run.result.model || run.spec.model,
               inputTokens: run.result.inputTokens, outputTokens: run.result.outputTokens, cachedTokens: run.cachedTokens,
               latencyMs: now() - started, outcome: 'ok', task: plan.task, level: run.level, costUsd: run.costUsd, costSource: Number.isFinite(run.costUsd) ? 'provider_reported' : null, escalated: run.escalated,
               reservationId: run.reservationId, spendReservationId: run.spendReservationId
             });
-            req = { ...req, attachments: [], messages: [...req.messages, { role: 'assistant', content: run.result.text || '' }, { role: 'user', content: repairNote(failedCheck, repairs) }] };
+            req = { ...req, attachments: [], messages: [...req.messages, { role: 'assistant', content: run.result.text || '' }, { role: 'user', content: nextStep }] };
             activeReq = req;
             stage('fixing');
             started = now();
@@ -1134,6 +1150,7 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
           const results = new Array(calls.length);
           const roundChecks = [];
           const runCall = async (c, index) => {
+            if (opts.signal?.aborted) throw new ProviderError('stopped', 'stopped by the person');
             let content;
             const toolStage = toolStageOf(c.name);
             const toolInfo = reg.get?.(c.name);
@@ -1146,7 +1163,7 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
             }
             if (toolStage) stage(toolStage);
             try {
-              const out = await reg.run(caller, c.name, c.arguments, { conversationId: conv.id, deadline: requestStartedAt + TURN_TIME_LIMIT_MS });
+              const out = await reg.run(caller, c.name, c.arguments, { conversationId: conv.id, deadline: requestStartedAt + TURN_TIME_LIMIT_MS, signal: opts.signal });
               if (reg.mediaOf) toolMedia.push(...reg.mediaOf(c.name, out));
               if (c.name === 'google_maps_explore' && out && ['map', 'places', 'directions'].includes(out.type) && mapResults.length < 4) {
                 // Keep only bounded, display-safe fields. Provider keys and raw responses never enter metadata.
@@ -1163,10 +1180,20 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
               }
               const check = checkOutcome(c.name, out);
               if (check) roundChecks[index] = check;
+              if (codingSkill && !out?.error && WORKSPACE_EDITS.has(c.name)) {
+                verificationPending = true;
+              }
+              if (verificationPending && check?.exitCode === 0 && out?.ok === true && out.workspace_files > 0) {
+                const commands = [out.command, ...(out.results || []).map((result) => result.command)].filter(Boolean);
+                if (c.name === 'github_render_test_screenshot' || commands.some((command) => VERIFICATION_COMMAND.test(command))) {
+                  verificationPending = false;
+                }
+              }
               const chip = prChipOf(c.name, out);
               if (chip) { prChips.set(chip.key, chip.line); ownChips.add(chip.line); }
               content = JSON.stringify(out);
             } catch (err) {
+              if (opts.signal?.aborted) throw new ProviderError('stopped', 'stopped by the person');
               if (err instanceof ToolError && err.code === 'needs_confirmation' && confirmations && opts.confirm !== false && !pending) {
                 // Not run: the person decides, on a card the page shows.
                 pending = await confirmations.create(caller, { name: c.name, args: c.arguments, conversationId: conv.id });
@@ -1187,6 +1214,7 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
             await Promise.all(together.map(async (k) => { results[k] = await runCall(calls[k], k); }));
             i += together.length;
           }
+          if (opts.signal?.aborted) throw new ProviderError('stopped', 'stopped by the person');
           // The check that decides an automatic repair: a failed one wins.
           const checks = roundChecks.filter(Boolean);
           if (checks.length) lastCheck = [...checks].reverse().find((x) => x.failed) || checks.at(-1);
@@ -1234,7 +1262,10 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
       }
       // Pull request chips (Diff +/-, merged or not) come only from GitHub's
       // answer above; lines the model wrote that look like one are dropped.
-      const reply = clean(keepIdentity(run.result.text)).replace(PR_CHIP_LINES, '').trim();
+      const answer = clean(keepIdentity(run.result.text)).replace(PR_CHIP_LINES, '').trim();
+      const reply = verificationPending && answer
+        ? answer + '\n\nThe latest workspace edits have no passing verification recorded.'
+        : answer;
       await recordUsage(caller, {
         provider: run.result.provider || run.spec.provider, model: run.result.model || run.spec.model,
         inputTokens: run.result.inputTokens, outputTokens: run.result.outputTokens, cachedTokens: run.cachedTokens,
@@ -1272,7 +1303,7 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
 
     const started = now();
     let result;
-    const legacySystem = buildSystemPrompt({ now: new Date(started), knowledgeOnly: only, professional, project: projectText, blocks, voice, memory: caller.actor.type === 'user' ? caller.prefs?.memory === true : null, web: Boolean(webSearch) && !movoScoped, asks: !codingChat, compare }) + locationPrompt + screenPrompt + imagePrompt + (movoScoped ? '' : commandPrompt) + (codeFile || codingChat ? '\n\n' + CODING_RULE : '') + (codingChat ? codingRules : '') + movoScopeRule;
+    const legacySystem = buildSystemPrompt({ now: new Date(started), knowledgeOnly: only, professional, project: projectText, blocks, voice, memory: caller.actor.type === 'user' ? caller.prefs?.memory === true : null, web: Boolean(webSearch) && !movoScoped, asks: !codingWorkflow, compare }) + locationPrompt + screenPrompt + imagePrompt + (movoScoped ? '' : commandPrompt) + (codeFile || codingWorkflow ? '\n\n' + CODING_RULE : '') + (codingWorkflow ? codingRules : '') + movoScopeRule;
     const legacyMaxTokens = minTokens; // No global application reply ceiling; provider-native limits apply.
     const legacyInputEstimate = estimateTokens(legacySystem)
       + history.reduce((n, m) => n + estimateTokens(m.content || ''), 0)

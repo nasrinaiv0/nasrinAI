@@ -121,7 +121,7 @@ test('Pro, Max and Ultra weekly token allowances are isolated and fall back to Q
   await store.recordUsage(usage(freeA, 1_000_000));
   assert.equal(await plans.planFor(freeA), 'free');
 });
- 
+
 test('atomic reservations block concurrent overspend and settle idempotently', async () => {
   const store = createMemoryStore();
   const config = testConfig({ PLANS_ENABLED: 'true', PRO_WEEKLY_TOKEN_LIMIT: '1000' });

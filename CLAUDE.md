@@ -60,6 +60,8 @@ NasrinAI is a standalone general-purpose AI assistant, not a food-ordering or de
 
 ## Commands
 
+Author executable code in TypeScript or Python. For existing JavaScript runtime paths, edit the corresponding source under `typescript/runtime/` or `browser/`, then run `npm run build:typescript`. `npm test` verifies that the committed runtime artifacts match their sources.
+
 ```bash
 npm test                    # all server tests (node --test), must stay green
 AI_PROVIDER=fake npm start  # local run on http://localhost:10000, no keys needed

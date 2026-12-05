@@ -105,6 +105,7 @@ test('OpenRouter web search answers with cited sources and records usage', async
     const r = await (await postJson(srv.url + '/v1/chat', { message: 'What is the weather in Cebu today?' }, bearer(USER_TOKEN))).json();
     assert.match(r.message.content, /sunny in Cebu[\s\S]*\*\*Sources\*\*\n- \[Cebu weather\]\(<https:\/\/weather\.example\.com\/cebu>\)/);
     assert.equal(calls[0].url, 'https://openrouter.ai/api/v1/responses');
+    assert.equal(calls[0].body.provider.data_collection, 'deny');
     assert.deepEqual(calls[0].body.tools, [{ type: 'openrouter:web_search', parameters: { engine: 'auto', max_results: 10, max_total_results: 10, search_context_size: 'medium' } }]);
     assert.deepEqual(calls[0].body.include, ['web_search_call.action.sources']);
     assert.match(calls[0].body.instructions, /Prefer primary and authoritative sources/);
