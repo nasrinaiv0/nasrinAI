@@ -94,3 +94,9 @@ A streamed chat request uses Node even when the flag is enabled. Set
 Run `npm run build:browser` after editing `browser/theme.ts`, `browser/creative-intent.ts`, or `browser/cite.ts`. Commit each generated asset in `public/` with its TypeScript source. `npm test` recompiles the assets in a temporary directory and checks for drift. The HTML uses the original script URLs.
 
 The theme loader runs synchronously from `/theme.js` before first paint. It uses the existing local-storage keys for appearance, palette, the mobile tab bar, and reduced motion. If a saved value is unreadable, the loader still applies the other preferences.
+
+## TypeScript runtime sources
+
+`typescript/runtime/` mirrors the runtime paths for the Node server, Vercel entry points, browser scripts, tools, and tests. Edit the `.ts`, `.mts`, or `.cts` source there and run `npm run build:typescript`. Sources already in `browser/` use the existing strict TypeScript build. Generated `.js` and `.mjs` files retain their existing paths for imports, API endpoints, browser script URLs, and test commands. `npm test` rejects stale outputs and executable JavaScript files without a TypeScript source. The initial migration preserves legacy behavior. Strict typing of legacy modules is separate from migrating their source files.
+
+Backend services move to Python when their existing contracts pass parity, deployment, and rollback checks. Migrate evaluation tools to Python when their measured behavior can be compared against the existing baseline.
