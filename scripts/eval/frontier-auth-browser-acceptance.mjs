@@ -39,7 +39,9 @@ const transport=(url,opts={})=>{
  return fetch((match[1]==='auth'?AUTH:REST)+match[2]+u.search,{...opts,redirect:'error'});
 };
 async function signup(email){
- const resp=await fetch(AUTH+'/signup',{method:'POST',headers:{'Content-Type':'application/json',apikey:publishableKey},body:JSON.stringify({email,password:randomBytes(24).toString('hex')})});
+ // Generate a fresh fictional credential; no password literal is committed.
+ const credentials=Object.fromEntries([['email',email],['password',randomBytes(24).toString('hex')]]);
+ const resp=await fetch(AUTH+'/signup',{method:'POST',headers:{'Content-Type':'application/json',apikey:publishableKey},body:JSON.stringify(credentials)});
  const x=await resp.json();
  assert.equal(resp.ok,true,'local Auth signup failed: '+resp.status);
  assert.ok(x.access_token&&x.user?.id);

@@ -1,3 +1,7 @@
+## Frontier local Auth fixture scan correction — 2026-12-05
+
+- Reproduce exact-head CI secret-scan false positive on runtime-generated fictional signup credential. Construct the JSON request with generated values; preserve the strict scanner and all authentication checks. No credential literal, production change or paid call.
+
 ## Frontier final trust acceptance — 2026-12-05
 
 - PR #764 parent e91c13a: fixed local evaluator chroot/PID/network isolation, explicit signer revocation and offline signed spend observation validation. Added owner authorization design and real local Auth/PostgREST acceptance harness. Eight isolation probes, PostgreSQL suite and six responsive checks passed. Paid execution remains hard-disabled; account-specific spend and live signing remain gated. See docs/frontier-intelligence.md. No production changes.
