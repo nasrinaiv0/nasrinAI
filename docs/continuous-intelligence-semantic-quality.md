@@ -31,17 +31,24 @@ The versioned six-case set in src/knowledge/quality-benchmark.js covers TypeScri
 
 To compare baseline and retrieval-augmented responses with the same OpenRouter model, set OPENAI_API_KEY, OPENROUTER_API_KEY, OPENROUTER_MODEL, SUPABASE_URL, and SUPABASE_SECRET_KEY, then run npm run benchmark:knowledge. It makes at most 12 chat-completion calls and six embedding calls. Do not place secrets in source control or paste them into logs. The benchmark fails closed when it cannot retrieve semantic context and reports per-task scores, aggregate score/pass-rate delta, and model-reported cost when available.
 
-Only enable broader rollout if the candidate has the same task coverage, no rubric regressions, and manual review confirms that citations are relevant and retrieved content did not override system policy. A green unit-test suite validates implementation; it does not prove quality improvement. Save the benchmark output as a reviewed artifact for comparisons over time.
+The comparison requires the same unique task IDs and blocks any per-task regression, forbidden result, or missing retrieval evidence. Review citation relevance and grounding before enabling broader rollout.
+
+### Score saved answers offline
+
+Run `npm run benchmark:knowledge -- --answers answers.json` to re-score previously captured answers without credentials or provider calls. The file needs `benchmark_version` (`2026-12-04-v2`) plus `baseline` and `candidate` arrays with exactly one `{ "id": "<case ID>", "answer": "<answer text>" }` row per case in `src/knowledge/quality-benchmark.js`. The report contains scores and case IDs without the answer text. Exit code 0 means the gate passed, 1 means it found a blocked or regressed case, and 2 means the input was invalid.
 
 ## Scheduled-run telemetry
 
 knowledge_learning_runs stores only sanitized counters, timestamps, bounded duration, status, and a constrained error code. It deliberately excludes page bodies, prompts, raw exception messages, and credentials. The endpoint logs aggregate counts only. A succeeded run means the handler completed; quality improvement still requires the benchmark gate above.
+
+Partial runs record a stage code when the crawler scheduled a retry, the keyword knowledge sync failed, or semantic indexing was enabled but recorded neither indexing nor unchanged chunks. Specific embedding failure codes take priority. Use the code alongside the run counters when investigating an empty semantic index.
 
 
 ## Hybrid retrieval and orchestration
 
 - `src/knowledge/rag-orchestrator.js` classifies query intent (security, debugging, deployment, database, implementation, explanation, or general), normalizes common technical aliases, and produces at most three deterministic query variants without an extra model call.
 - `src/web/crawler.js` retrieves vector and keyword candidates concurrently, validates source protocol/host/model, merges duplicate URLs, and reranks with semantic similarity, lexical coverage/title evidence, and freshness.
+- Keyword retrieval filters official HTTPS hosts before limiting the database batch. The public-doc retrieval boundary skips credential-bearing queries before making database or embedding requests.
 - Telemetry contains only bounded metadata (intent, expansion count, candidate counts, mode, result count, latency); raw prompts and retrieved text are deliberately excluded. Retrieval is best-effort and falls back to whichever search path is available.
 - Official documentation excerpts remain untrusted reference data and are formatted with their source URLs. Tenant-owned business documents and user memory remain in their existing permission-scoped retrieval paths and are not mixed into the global public index.
 
