@@ -24,7 +24,7 @@ const ENV = { AI_PROVIDER: 'openai', OPENAI_API_KEY: 'sk-test-' + 'k'.repeat(30)
 const PLATFORM = '00000000-0000-0000-0000-000000000001';
 
 // A router over pretend providers: gemini (free tier, trains on data) and openai.
-function setup({ env = {}, openaiFail = null, geminiFail = null, openrouterFail = null, groqFail = null, reply, liveOpenRouterModels = [] } = {}) {
+function setup({ env = {}, openaiFail = null, geminiFail = null, openrouterFail = null, groqFail = null, reply, liveOpenRouterModels = [], shadow = null } = {}) {
   const config = loadConfig({ ...ENV, ...env });
   const gemini = createFakeProvider({ models: ['gemini-3.1-flash-lite'], dataLeavesServer: true, failWith: geminiFail, reply });
   gemini.capabilities = () => ({ local: false, dataLeavesServer: true, vision: true, pdf: false, trainsOnData: true });
@@ -54,7 +54,7 @@ function setup({ env = {}, openaiFail = null, geminiFail = null, openrouterFail 
   const router = createRouter({ providers: { gemini, openai, openrouter, groq }, config, logger: quiet });
   const store = createMemoryStore();
   const budget = createBudget({ store, config, logger: quiet });
-  const policy = createPolicy({ config, provider: router, prices: loadPrices(), budget, logger: quiet, sleep: async () => {} });
+  const policy = createPolicy({ config, provider: router, prices: loadPrices(), budget, logger: quiet, shadow, sleep: async () => {} });
   return { config, gemini, openai, openrouter, groq, policy, store };
 }
 const req = (content) => ({ system: 'S', messages: [{ role: 'user', content }], attachments: [] });
@@ -929,4 +929,20 @@ test('with no reply cap, adapters omit or fill the limit correctly', async () =>
   await anthropic.generate({ system: 's', messages: [{ role: 'user', content: 'hi' }], maxTokens: 700 }).catch(() => {});
   assert.equal(bodies.at(-1).max_tokens, 700);
   assert.equal(loadConfig({ ...ENV, ANTHROPIC_MAX_TOKENS: '2048' }).ai.anthropicMaxTokens, 2048);
+});
+
+test('opt-in frontier shadow observation never changes route or sends request content', async () => {
+  const observations = [];
+  const plain = setup();
+  const candidate = setup({ shadow: { reports: [], profile: 'text-350-v1', revision: 'a'.repeat(40), onDecision: value => observations.push(value) } });
+  const message = 'Design a multi-tenant architecture';
+  const plan = plain.policy.plan({ tier: 'max', message });
+  const baseline = await plain.policy.run(plan, req(message));
+  const actual = await candidate.policy.run(plan, req(message));
+  assert.deepEqual(actual.spec, baseline.spec);
+  assert.equal(observations.length, 1);
+  assert.equal(observations[0].decision.recommended, null);
+  assert.equal(JSON.stringify(observations).includes(message), false);
+  await candidate.policy.run({ ...plan, sensitive: true }, req(message));
+  assert.equal(observations.length, 1);
 });
