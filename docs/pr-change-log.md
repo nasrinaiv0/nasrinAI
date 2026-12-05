@@ -1,3 +1,9 @@
+## Cancel safely during provider spending reservation — 2026-12-05
+
+- Scope: `src/ai/router.js`, `test/router-reservation-cancellation.test.js`. On frozen PR #740 (`c4e7005c44175f80d1d2decff888528cacdd6959`), cancellation during asynchronous spend reservation could still invoke a provider. Recheck cancellation after reservation and before invocation, release only the unused hold using the existing spend hook, and record attempts only when invocation starts. Preserve earlier attempts and conservative accounting. A release failure leaves the hold intact and does not restart generation.
+- Superpowers red-green: two deterministic reservation race tests failed on the frozen parent and passed on candidate; 28 focused tests passed. Full isolated Node 22 regression: 1,343 passed, 0 failed, 1 skipped. Python service suite: 35 passed. npm audit reported zero findings, secret scan, syntax and diff checks passed. Synthetic providers and budget fixtures only; no live usage or production credentials.
+- This is a stacked draft targeting the frozen #740 branch, not main, to avoid duplicating its cancellation guard. No change to #738, #739 or #740 heads; no dependency, legal, schema or production configuration changes. Independent review: check reservation exceptions, release failure, completion/streaming races, token and spend settlement and tool-side-effect cancellation. Keep draft until exact-head CI and review; rollback by reverting the new PR after integration.
+
 ## Stop cancelled chat requests before provider failover — 2026-12-05
 
 - Keep the Library retention test checking for the private excerpt while avoiding false matches on unrelated IDs and timestamps.
