@@ -7,7 +7,7 @@ version as the fallback until the Python version is verified live.
 |---|---|---|
 | 1 | Link reader + same-site crawl (`nasrinai_ai/web/read_link.py`, `api/py/read_link.py`) | Merged (#735). Off by default (`PY_LINK_READER`) |
 | 2 | Web search, citations, page previews (`src/web/*`) | 2a citations merged (#737). 2b preview metadata implemented behind `PY_PAGE_PREVIEWS`. Web search pending. |
-| 3 | RAG: knowledge retrieval, embeddings, semantic cache (`src/knowledge`, `src/ai/embeddings.js`, `src/semanticCache.js`) | Planned |
+| 3 | RAG: knowledge retrieval, embeddings, semantic cache (`src/knowledge`, `src/ai/embeddings.js`, `src/semanticCache.js`) | 3a embedding transport implemented behind `PY_EMBEDDINGS`. Retrieval and cache orchestration pending. |
 | 4 | Agents and tools: tool engine, MCP client, research agent (`src/tools`, `src/mcp`, `src/research*.js`) | Planned |
 | 5 | Model routing and orchestration: classify, policy, router, professional AI, planning council (`src/ai/*`) | Planned; needs the shared spend ledger from Python |
 | 6 | Browser app to TypeScript (`public/*.js`) | Theme bootstrap, creative intent, shortcuts, and citation formatting migrated. Other scripts pending. |
@@ -77,3 +77,31 @@ The theme loader runs synchronously from `/theme.js` before first paint. It uses
 `typescript/runtime/` mirrors the runtime paths for the Node server, Vercel entry points, browser scripts, tools, and tests. Edit the `.ts`, `.mts`, or `.cts` source there and run `npm run build:typescript`. Sources already in `browser/` use the existing strict TypeScript build. Generated `.js` and `.mjs` files retain their existing paths for imports, API endpoints, browser script URLs, and test commands. `npm test` rejects stale outputs and executable JavaScript files without a TypeScript source. The initial migration preserves legacy behavior. Strict typing of legacy modules is separate from migrating their source files.
 
 Backend services move to Python when their existing contracts pass parity, deployment, and rollback checks. Migrate evaluation tools to Python when their measured behavior can be compared against the existing baseline.
+
+## Phase 3a · Embeddings
+
+With `PY_EMBEDDINGS=true`, the shared adapter sends already-redacted inputs to
+the private `/api/py/embeddings` function. Python reads `OPENAI_API_KEY` from
+its environment, requests the existing 384-dimension model, validates finite
+vectors, and restores their input order. Knowledge retrieval, the web indexer,
+and the semantic cache share the adapter and their existing database contract.
+
+Python accepts up to 16 texts and 64 KiB per request. Larger batches and custom
+models use Node. An explicit pre-dispatch refusal can fall back to Node.
+Ambiguous failures do not replay a request that may have incurred a charge.
+The handler does not store or log inputs or vectors.
+
+In Vercel Preview, configure the existing `PY_AI_URL`, sensitive `PY_AI_SECRET`
+and `OPENAI_API_KEY`. Enable `PY_EMBEDDINGS`, redeploy, and verify a knowledge
+lookup and an indexing batch. Set the flag to false and redeploy to roll back.
+
+## Backend migration completion
+
+The remaining work includes retrieval and caching, tools and agents, model
+routing and billing, and the public HTTP application. Measure maintained
+first-party backend code in `src/`, `api/`, `nasrinai_ai/`, and server entry
+points independently of tests, generated files, browser assets, and SQL.
+Python must host the primary production API and account for the majority of
+that backend code. Keep browser code in TypeScript and migrations in SQL.
+Verify public API compatibility, tenant isolation, streaming, accounting, and
+rollback before changing the production entry point.

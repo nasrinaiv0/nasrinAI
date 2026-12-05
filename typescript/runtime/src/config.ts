@@ -596,6 +596,7 @@ export function loadConfig(env = process.env) {
     return Object.freeze({ url, secret });
   };
   const pythonReader = pythonFunction('PY_LINK_READER', 'reader', '');
+  const pythonEmbeddings = pythonFunction('PY_EMBEDDINGS', 'embedding service', 'embeddings');
   const pythonCite = pythonFunction('PY_CITE', 'citation lookup', 'cite');
   const pythonPagePreviews = pythonFunction('PY_PAGE_PREVIEWS', 'page preview reader', '');
   // A bad optional limit falls back to its default with a warning instead of
@@ -1045,6 +1046,7 @@ export function loadConfig(env = process.env) {
     ai: Object.freeze({
       provider: aiProvider,
       openaiApiKey: String(env.OPENAI_API_KEY || ''),
+      pythonEmbeddings,
       openrouterApiKey: String(env.OPENROUTER_API_KEY || ''),
       // The OpenAI provider's default model (usage records, health check).
       openaiModel: tiers.nasrinai.provider === 'openai' ? tiers.nasrinai.model : (fallback ? fallback.model : 'gpt-4o-mini'),

@@ -70,6 +70,13 @@
 - Verified in a Node 22 Vercel Sandbox: strict browser build, two bootstrap regression tests, intentional stale output rejection, reproducible generated output, and zero npm audit findings. The malformed-storage test reproduced the bug against the old script. Full GitHub CI and preview checks are tracked by the draft PR.
 - **Navigation regression follow-up:** The first CI run caught a test that matched the old JavaScript source text. Verify the generated script in a browser-like JavaScript context so missing, false and string values keep the bar hidden, while a saved boolean true opts in. All eight local theme and navigation tests passed; refreshed PR CI covers the full suite.
 
+## Python embeddings for retrieval — 2026-12-05
+
+- Add an opt-in Python embedding service. Preserve redaction, quota errors, vector dimensions and order, and tenant/database boundaries.
+- Keep large batches and custom models in Node. Permit retries only after explicit pre-dispatch refusals. Roll back with `PY_EMBEDDINGS=false`.
+- Focused Node and Python tests passed. Live provider validation requires a configured Preview.
+- Merge current main and preserve concurrent benchmark and dashboard changelog entries.
+
 ## Python web services and browser stability — 2026-12-04
 
 - Add opt-in Python page-preview metadata with a JavaScript fallback. Keep the public API and image validation in Node. Keep crawl and citation fallbacks local after a failed Python request.
