@@ -2457,7 +2457,7 @@
   // ---- routing --------------------------------------------------------------------
   const PAGES = {
     overview: { title: null, desc: 'Here’s what’s happening with NasrinAI today.', render: pageOverview, tabs: [['snapshot', 'Data Readiness']] },
-    'ai-ops': { title: 'AI Ops Center', desc: 'Real-time monitoring, AI services, and system operations.', render: pageAiOps, tabs: [['logs', 'AI Logs'], ['ai', 'Usage & Verification'], ['openrouter-unlisted', 'Unlisted Models'], ['other-unlisted', 'Model Activities'], ['learning', 'Community Learning'], ['intelligence', 'Continuous Intelligence']] },
+    'ai-ops': { title: 'AI Ops Center', desc: 'Real-time monitoring, AI services, and system operations.', render: pageAiOps, tabs: [['logs', 'AI Logs'], ['ai', 'Usage & Verification'], ['openrouter-unlisted', 'Unlisted Models'], ['other-unlisted', 'Model Activities'], ['learning', 'Community Learning'], ['intelligence', 'Continuous Intelligence'], ['benchmark-lab', 'Benchmark Lab']] },
     users: { title: 'Users & CRM', desc: 'Manage users, subscriptions, customer relationships, and engagement.', render: pageUsers, tabs: [['users', 'Growth & Retention'], ['regional', 'Regional'], ['google-analytics', 'Search & Traffic']] },
     content: { title: 'Content & Media', desc: 'User-generated and system content, media files, and storage.', render: pageContent },
     finance: { title: 'Finance', desc: 'Track revenue, subscriptions, payments, and financial performance.', render: pageFinance, tabs: [['finance', 'Costs & Billing']] },
@@ -2468,10 +2468,71 @@
     reports: { title: 'Reports', desc: 'Analytics and detailed reports across all areas of NasrinAI.', render: pageReports, tabs: [['reports', 'Exports']] },
     settings: { title: 'Settings', desc: 'Configure the Owner Command Center and platform preferences.', render: pageSettings }
   };
+  function renderBenchmarkLab() {
+    const c = $('content');
+    c.append(head('Benchmark Lab', 'Signed internal measurements. Provider execution is disabled here.', 'Controlled evaluation'));
+    const shell = el('section', 'frontier-lab');
+    const controls = el('div', 'frontier-tools');
+    const file = el('input', 'frontier-file');
+    file.type='file'; file.accept='.json,application/json'; file.setAttribute('aria-label','Signed evaluation evidence JSON');
+    const confirm=el('input'); confirm.type='checkbox';
+    const label=el('label','frontier-confirm'); label.append(confirm,document.createTextNode('Authorize saving this signed evidence'));
+    const status=el('p','muted'); status.setAttribute('role','status');
+    const results=el('div','frontier-results'); results.setAttribute('aria-live','polite');
+    let loading=false;
+    const update=()=>{importBtn.disabled=loading||!file.files?.length||!confirm.checked;};
+    const importBtn=button('Import evidence','btn',async()=>{
+      if(loading||!confirm.checked||!file.files?.length)return;
+      loading=true;update();
+      try{
+        if(file.files[0].size>18000)throw Error('Evidence file too large.');
+        const evidence=JSON.parse(await file.files[0].text());
+        const response=await fetch('/owner/api/frontier-evidence',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:'IMPORT',evidence})});
+        if(response.status===409){file.value='';confirm.checked=false;status.textContent='Evidence already recorded.';await load();return;}
+        if(!response.ok)throw Error('Evidence rejected or unavailable.');
+        file.value='';confirm.checked=false;status.textContent='Signed evidence saved.';await load();
+      }catch(err){status.textContent=err.message;}
+      finally{loading=false;update();}
+    });
+    file.addEventListener('change',update);confirm.addEventListener('change',update);
+    controls.append(file,label,importBtn);update();
+    shell.append(controls,status,results);c.append(shell);
+    const pct=n=>Number.isFinite(n)?(n*100).toFixed(1)+'%':'—';
+    async function load(){
+      results.replaceChildren(el('p','muted','Checking signed evidence…'));
+      try{
+        const data=await getJson('/owner/api/frontier-evidence');
+        if(!shell.isConnected)return;
+        results.replaceChildren();
+        if(data.status!=='available'){
+          results.append(el('p','muted','Evidence storage or trusted signer is not configured. No measured results available.'));return;
+        }
+        results.append(el('p','muted',data.bundles+' verified bundles · '+data.rejected+' rejected rows · latest 50 bundles'));
+        if(!data.runs.length)results.append(el('p','muted','No verified measurements yet.'));
+        const grid=el('div','frontier-grid');
+        for(const r of data.runs){
+          const item=el('article','frontier-card');
+          item.append(el('h3','',r.identity.model),el('p','muted',r.kind==='provider'?'Provider evidence':'Local deterministic · not an AI score'),
+            el('strong','frontier-score',r.score===null?'Incomplete':r.passed+'/'+r.count),
+            el('p','muted','Score '+pct(r.score)+' · '+r.infra+' infrastructure failures · '+r.invalid+' invalid'),
+            el('p','muted',r.confidence?'95% Wilson interval: '+r.confidence.map(pct).join(' – '):'Confidence interval not applicable'),
+            el('p','muted',r.regression?'Matched-suite change: '+(r.regression.delta*100).toFixed(1)+' pp':'No comparable prior run'));
+          const details=el('details');details.append(el('summary','','Evaluation provenance'));
+          for(const [k,v] of Object.entries({Suite:r.suiteVersion,Grader:r.version,Revision:r.revision,Digest:r.digest,Profile:r.profile,Recorded:new Date(r.at).toISOString(),Signer:(r.signerFingerprint||data.signerFingerprint)+' ('+(r.signerStatus||'active')+')','Attempt budget ceiling':r.budget?'USD '+(r.budget.reservedMicros/1e6).toFixed(6):'No provider calls'})){
+            details.append(el('p','frontier-provenance',k+': '+v));
+          }
+          item.append(details);grid.append(item);
+        }
+        results.append(grid);
+      }catch{if(shell.isConnected)results.replaceChildren(el('p','muted','Benchmark evidence unavailable. No results inferred.'));}
+    }
+    load();
+  }
   function legacy(key) {
     if (key === 'snapshot') renderOverview();
     else if (key === 'learning') renderLearning();
     else if (key === 'intelligence') renderIntelligence();
+    else if (key === 'benchmark-lab') renderBenchmarkLab();
     else if (key === 'openrouter-unlisted') renderUnlistedModels();
     else if (key === 'other-unlisted') renderActivities();
     else if (key === 'regional') renderRegional();

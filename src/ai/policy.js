@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { rankShadow } from './frontier-shadow.js';
+import { isDirectEvaluationRoute } from './frontier-controlled.js';
 import { createProviderSpendHooks } from './provider-billing.js';
 import { ProviderError } from './provider.js';
 import { classify } from './classify.js';
@@ -67,6 +68,26 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
   }
 
   return {
+    // Isolated evaluation is deliberately narrower than normal routing: no
+    // dynamic catalog expansion, fallback, free-tier bypass or private-data provider.
+    async evaluationSpec({ route, tier, level, maxTokens = 32 }) {
+      const range = r.tierRange?.[tier];
+      if (config.isProduction || !['max', 'ultra'].includes(tier) || !range ||
+          !Number.isInteger(level) || level < range[0] || level > range[1] ||
+          !isDirectEvaluationRoute(route) || !Number.isSafeInteger(maxTokens) ||
+          maxTokens < 32 || maxTokens > (r.maxTokens?.[level] || 0)) return null;
+      const match = (r.levels?.[level] || []).find(s => s.provider === route.provider &&
+        s.model === route.model && s.effort === route.effort);
+      if (!match || capsOf(match)?.trainsOnData !== false ||
+          blocker(match, { sensitive:true, attachments:[], inputTokens:0, level,
+            left:{usd:Infinity}, reqToolsCount:0, tier, task:'reasoning' })) return null;
+      try {
+        const listed = await provider.listModels();
+        if (!Array.isArray(listed) || !listed.includes(route.provider+':'+route.model)) return null;
+      } catch { return null; }
+      return { ...route };
+    },
+
     // Provider invoices, not local model-price estimates, are the source of cost truth.
     budgetLeft: async () => ({ usd: Infinity, limitedBy: null, unknown: false }),
     spent: () => {},

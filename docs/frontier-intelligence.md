@@ -114,3 +114,100 @@ failure classifications, accessibility and offline status. Independent Claude
 review is prepared, not obtained. Production integration, provider benchmark
 execution, persistent Owner Console Lab and advanced task graphs remain pending.
 No merge, production migration or publication.
+
+## Phase 3 recovery — 2026-12-05
+
+Recovered the isolated Phase 3 patch from PR #760's final head 2a0aaf43f37ac7816d590afb5a55f5c036a79abf onto main 8e0e7157af27ff3ddc78df6f1837f9cb0566f455. Upstream cancellation safeguards and PRs #752/#759 are preserved.
+
+The isolated operator library requires signed expiring owner/tenant-bound approvals, exact suite digest, source revision, configured direct routes, token limits, and USD micro-unit limits. It uses the existing policy, router, adapters and spend ledger. No fallback, tools, retrieval or council calls during evaluation. Tests exercise the real router, adapter and budget with synthetic transport. No paid provider calls. The trusted operator must supply a private manifest, verified cost ceiling, atomic claim and signing key; injected isolation controls are trusted assertions, not OS sandbox enforcement. No web execution endpoint. Upstream model identity is checked; vendor alias stability is not guaranteed. The attempt allocation is a conservative ceiling, not actual billed cost. Real provider execution, provider-side spending limits, signer trust and independent review remain gated.
+
+Draft migration 086 adds append-only service-only claims and evidence storage with browser-deny RLS and owner-scoped keys. Protected owner session, same-origin POST and explicit import confirmation bind evidence to the owner. Every read re-verifies signatures and schema. Service-role access spans owners; direct client access is denied. Retention, signer rotation and provider claim attestation need release review. Optional FRONTIER_EVIDENCE_PUBLIC_KEY is a trusted Ed25519 public PEM; private keys remain outside Vercel. Unset means not configured. Do not migrate production or enable keys without approval.
+
+Benchmark Lab is integrated into AI Ops Center with genuine verified results, provenance, Wilson intervals and comparable regression history. Browser acceptance used actual dashboard HTML/JS/CSS, real signature/evidence code and intercepted local API transport backed by an in-memory test adapter. Separate HTTP tests cover owner authentication and same-origin import. Two reused private local math suites remeasured 40/40 each; not provider or official frontier scores. PostgreSQL 18.6 full migration suite, SQL permissions/replay and token concurrency checks passed. Chromium mobile 390x844, tablet 768x1024 and desktop 1440x900, light and dark, passed confirmation, rendered cards, keyboard provenance and overflow/page-error checks; actual contact sheet inspected. No live preview browser acceptance or production changes. Independent Claude review pending.
+
+## Phase 3 trust-boundary follow-up — 2026-12-05
+
+Frozen parent 943c7dfa482f8259322a156a5131c699a4676cd5 (PR #764).
+No paid calls, production migrations or promotion. Provider-mode execution
+fails closed pending independent isolation and verified provider-side spending
+ceilings. Explicit Node test-context fixtures are regression only; test flags
+are not security boundaries. Import/read accepts signed local evidence only.
+
+Draft 087/088: 90-day insertion-age evidence purge (service role only);
+signed timestamps also checked on admission/read. Preserve replay tombstones.
+Physical purge needs separate authorized scheduling. Active key for new
+imports/claims; up to four previous public keys for historical verification.
+Remove compromised keys immediately. Retention is proposed, not legal advice.
+
+Atomic claim RPC binds owner, tenant, approval digest and expiry; direct
+service-role claim insertion revoked. Application verifies Ed25519; RPC trusts
+service caller, not independent cryptographic verification. No live owner
+signing workflow enabled. PostgreSQL 18.6 full scratch migration suite
+passed, including 32-way replay (1 accepted, 31 rejected) and token concurrency.
+
+Linux local deterministic runner uses fresh user/network namespace and cleared
+environment, 40/40 arithmetic and 40/40 percentages. Host PostgreSQL TCP
+connect denied. Not an arbitrary-code filesystem jail or provider sandbox.
+Bubblewrap unavailable. Provider-side ceilings remain a hard blocker.
+
+Real Owner Console HTTP and persistent scratch PostgreSQL used a fictional
+token verifier and service-role SQL test adapter, not production Supabase or
+PostgREST transport. Six Chromium mobile/tablet/desktop light/dark checks
+passed and actual screenshot contact sheet inspected. Duplicate import left
+confirmation/file active; reproduced then reset both on 409 and refreshed.
+All six rechecks passed. Python 38/38, TypeScript browser build, secret scan
+and diff check passed. Independent Claude review remains required: privileges,
+revocation, replay binding, retention schedule, isolation, provider hard gate,
+cost attestation and responsive frontend.
+
+## Final trust acceptance — 2026-12-05
+
+Frozen parent e91c13a0783f09fabbe0d56115625987c90bb73b (PR #764).
+No production changes, paid evaluation, provider configuration changes or merge.
+
+The network-only runner exposed host /etc/passwd and /proc/1/status. The
+fixed local evaluator stages allowlisted source, Node/runtime libraries and
+private manifest in a fresh root; Linux user, mount, PID, network, IPC and UTS
+namespaces, read-only root/input, writable output, chroot, dropped capability
+bounding set, no-new-privileges, cleared env, file-size and heap caps and
+deadline. No shell or host process table. Unsupported namespace setup fails
+closed; eight actual probes passed. This is a fixed trusted evaluator, not
+a general hostile-code VM or network-enabled provider worker. Committed
+evaluator files must match recorded revision. Private outputs stay outside git.
+Test: bash scripts/eval/verify-frontier-isolation.sh.
+
+Signer revocation: FRONTIER_EVIDENCE_REVOKED_FINGERPRINTS accepts explicit
+lowercase SHA256 SPKI fingerprints. Active revoked key disables admission
+and reads; revoked historical keys no longer verify records. Invalid list
+fails closed. Existing 90-day admission/read, restricted purge and claim
+tombstones preserved. Operator must distribute revocations across instances
+and separately authorize physical purge scheduling. PostgreSQL 18.6 full
+scratch migrations twice, retention, privilege, token concurrency and
+32-way replay (1 accepted, 31 rejected) passed.
+
+Independent signed spend observation verifier rejects wrong approval,
+scope, stale data, duplicate provider, soft alerts, unknown overshoot bound,
+non-dedicated scopes, insufficient headroom or aggregate ceiling above
+authorization. Distinct approval and attestor keys. Synthetic tests only.
+A signature attests the observer, not vendor truth.
+OpenAI: https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform
+Hard enforcement must be explicitly enabled; tracked spend can overshoot.
+Anthropic: https://platform.claude.com/docs/en/manage-claude/workspaces
+No account-specific ceiling or bounded overshoot verified. Keep provider
+execution and evidence admission closed.
+
+Real isolated Auth/PostgREST: GoTrue v2.199.0 source commit
+0725a1d90cd9fbbb2a26f3baf18afd400a436f66 built with Go 1.27.4 locked
+modules; 78 Auth migrations passed. PostgREST 16.7 official Linux archive
+SHA256 c1c292f547fba55bf42f1328124d317f56116242382375ed069eee0d9216805e.
+Dedicated scratch PostgreSQL 18.6, random local credentials, no hosted
+project connections. Auth role database search_path auth,public,extensions;
+REST authenticator noinherit, member of anon/authenticated/service_role.
+App migrations applied on real Auth schema. Opt-in
+scripts/eval/frontier-auth-browser-acceptance.mjs uses real Auth verifier
+and REST store, loopback prefix translation (no mocked responses), actual
+signup JWTs, owner session, non-owner/direct role denial, wrong-owner and
+cross-origin rejection, persistent signed local evidence and duplicate
+rejection. Six Chromium mobile/tablet/desktop light/dark checks passed,
+keyboard provenance, no horizontal overflow or page errors; contact sheet
+inspected. Local services only, not production hosted acceptance.

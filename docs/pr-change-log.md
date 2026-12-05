@@ -1,3 +1,19 @@
+## Frontier local Auth fixture scan correction — 2026-12-05
+
+- Reproduce exact-head CI secret-scan false positive on runtime-generated fictional signup credential. Construct the JSON request with generated values; preserve the strict scanner and all authentication checks. No credential literal, production change or paid call.
+
+## Frontier final trust acceptance — 2026-12-05
+
+- PR #764 parent e91c13a: fixed local evaluator chroot/PID/network isolation, explicit signer revocation and offline signed spend observation validation. Added owner authorization design and real local Auth/PostgREST acceptance harness. Eight isolation probes, PostgreSQL suite and six responsive checks passed. Paid execution remains hard-disabled; account-specific spend and live signing remain gated. See docs/frontier-intelligence.md. No production changes.
+
+## Frontier trust boundary hardening — 2026-12-05
+
+- PR #764 parent 943c7dfa: close provider execution/admission pending isolation and spending ceilings; add atomic claim RPC, retention, historical key verification, local network namespace runner and duplicate-import reset. Draft migrations 087/088. Full scratch database suite, 32-way replay and six authenticated Chromium checks plus rechecks passed. No production changes. See docs/frontier-intelligence.md for limitations and gates.
+
+## Frontier Phase 3 recovery — 2026-12-05
+
+- Reconcile on main 8e0e7157, preserve upstream cancellation and prior PRs. Add signed controlled evaluation approval, strict provider identity and existing spend ledger integration; draft migration 086, owner-only signed evidence import and responsive Benchmark Lab. No paid calls or production changes. PostgreSQL suite and six Chromium device/theme checks passed. Scope and release gates: docs/frontier-intelligence.md.
+
 ## Agentic Intelligence 2.0: stop queued tool execution — 2026-12-05
 
 - Scope: `src/chat.js`, `src/tools/registry.js`, `test/tool-cancellation.test.js`, `test/browser-runner.test.js`. A cancelled turn could still dispatch tools after model completion or between validation and invocation. Pass the server-owned abort signal into the tool registry, check it before validation and immediately before dispatch, and stop further tool rounds and confirmation creation when cancelled. Already-started external operations cannot be assumed rolled back; no new permissions, automatic write authorization or retry semantics are introduced.

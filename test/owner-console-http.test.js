@@ -7,7 +7,7 @@ import { createOwnerConsole } from '../src/owner-console.js';
 const SECRET = ['owner-console-http-', 'signing-material-', 'x'.repeat(32)].join('');
 const TOKEN = ['valid-access-', 'token-1234567890'].join('');
 
-async function start(t, { requestIp = '127.0.0.1' } = {}) {
+async function start(t, { requestIp = '127.0.0.1', frontierPublicKey = null, frontierRequest = null } = {}) {
   const config = {
     // This HTTP integration suite runs on a local ephemeral host; production-host policy is covered by unit tests.
     isProduction: false,
@@ -18,9 +18,10 @@ async function start(t, { requestIp = '127.0.0.1' } = {}) {
   const logger = { info() {}, warn(message, details) { warnings.push({ message, details }); }, error() {} };
   let staticCalls = 0;
   const ownerConsole = createOwnerConsole({
-    config,
+    config, frontierPublicKey,
     verifyUser: async (token) => token === TOKEN ? { id: 'owner-id', email: 'owner@example.com' } : null,
     store: { kind: 'supabase', request: async (_method, path, options = {}) => {
+      if (path.startsWith('owner_frontier_') && frontierRequest) return frontierRequest(_method,path,options);
       if (path === 'rpc/owner_console_record_audit') return null;
       if (path === 'rpc/owner_console_incidents_list') return { counts: { open: 0, acknowledged: 0, resolved: 0, critical_open: 0, high_open: 0 }, incidents: [] };
       if (path === 'rpc/owner_console_incident_create') return 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -125,4 +126,34 @@ test('owner bootstrap rejection logs a safe reason without exposing credentials 
   assert.equal(JSON.stringify(warning).includes(TOKEN), false);
   assert.equal(JSON.stringify(warning).includes('192.0.2.77'), false);
   assert.equal(JSON.stringify(warning).includes('owner@example.com'), false);
+});
+
+test('Benchmark Lab requires owner session and explicit same-origin signed evidence import', async (t)=>{
+ const {generateKeyPairSync}=await import('node:crypto');
+ const {runHeldoutEvaluation}=await import('../src/knowledge/heldout-evaluation.js');
+ const {sealOwnerEvidence}=await import('../src/knowledge/frontier-owner-evidence.js');
+ const {answerWithLogic}=await import('../src/ai/logic.js');
+ const {privateKey,publicKey}=generateKeyPairSync('ed25519');
+ const measured=await runHeldoutEvaluation({suite:{version:'local-v1',task:'reasoning',split:'heldout',cases:[{id:'a',prompt:'Calculate 2 + 3',expected:'2 + 3 = 5'}]},
+ identity:{provider:'local',model:'logic',effort:null},tier:'local',paidQuick:false,profile:'logic-v1',revision:'a'.repeat(40),kind:'local-deterministic',privateKey,runCandidate:async({prompt})=>answerWithLogic(prompt)?.text});
+ const evidence=sealOwnerEvidence({owner:'owner-id',id:'a'.repeat(32),reports:[measured],privateKey});
+ const rows=[];
+ const app=await start(t,{frontierPublicKey:publicKey,frontierRequest:async(method,path,opts)=>{
+  if(method==='GET'){assert.match(path,/owner_id=eq.owner-id/);return rows;}
+  if(rows.length)return [];rows.push(opts.body);return [opts.body];
+ }});
+ const url=app.url+'/owner/api/frontier-evidence';
+ assert.equal((await fetch(url)).status,404);
+ const boot=await fetch(app.url+'/v1/owner/session',{method:'POST',headers:{Origin:app.url,'Sec-Fetch-Site':'same-origin',Authorization:'Bearer '+TOKEN}});
+ const cookie=boot.headers.get('set-cookie').split(';')[0];
+ const headers={Cookie:cookie,Origin:app.url,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json'};
+ const submit=(body,extra=headers)=>fetch(url,{method:'POST',headers:extra,body:JSON.stringify(body)});
+ assert.equal((await submit({confirm:'IMPORT',evidence},{...headers,Origin:'https://other.example'})).status,404);
+ assert.equal((await submit({evidence})).status,400);
+ assert.equal((await submit({confirm:'IMPORT',evidence:{...evidence,signature:'x'.repeat(88)}})).status,400);
+ assert.equal((await submit({confirm:'IMPORT',evidence})).status,201);
+ assert.equal((await submit({confirm:'IMPORT',evidence})).status,409);
+ const data=await (await fetch(url,{headers:{Cookie:cookie}})).json();
+ assert.equal(data.runs[0].score,1);assert.equal(data.runs[0].kind,'local-deterministic');
+ assert.doesNotMatch(JSON.stringify(data),/Calculate 2|expected|signature":/);
 });
