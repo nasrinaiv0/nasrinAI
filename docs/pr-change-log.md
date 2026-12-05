@@ -1,3 +1,8 @@
+## Artifact acceptance and lifecycle design — 2026-12-05
+
+- Continue frozen PR #759 head a4e7f81121362288b50d94fee9f945019f65e7c4. Dedicated temporary non-production snapshot snap_4K6wXY1TkbHGdcK5WOk66QJTDqKl restored with deny-all network; real single-session React counter progressed 0 → 1 → 2 and egress probe failed. Workspace full/reduced component navigation still timed out; no workspace screenshot or download acceptance claimed.
+- Document atomic owner-scoped file quota and persistent multi-instance session lifecycle contracts, concurrency tests, independent review gates and rollback constraints in docs/artifact-acceptance.md. No application behavior, production configuration or schema changed; all previous PRs preserved.
+
 ## Universal artifact workspace — offline runtime and private binary saves — 2026-12-05
 
 - Continue draft PR #759 from 373ca386d35d838db1d3c5ab746f0a6ababcfb8c. Add a dedicated locked offline compiler (React/React DOM 19.3.1, Mermaid 12.4.1, esbuild 0.28.2, TypeScript 5.9.3), allowlisted imports, strict Mermaid mode, optional dedicated browser snapshot setup, and up to four bounded coordinate-click replays in fresh disposable browser instances. No live session, external dependencies fetched at render time, or active local fallback.
