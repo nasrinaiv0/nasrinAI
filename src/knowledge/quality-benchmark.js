@@ -92,3 +92,5 @@ export function compareBenchmarkRuns(baseline, candidate) {
     no_regression: sameCoverage && regressedTasks.length === 0 && blockedTasks.length === 0
   };
 }
+
+export { runHeldoutEvaluation, verifyHeldoutReport } from './heldout-evaluation.js';

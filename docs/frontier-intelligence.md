@@ -51,7 +51,7 @@ require trusted runner, exact model ID, pinned dataset/harness, split, revision,
 grading, resource limits and evidence. Keep hidden tasks out of retrieval,
 prompts, training and public reports. Separate fixture, infra and model failures.
 
-## Phase 2 (not enabled)
+## Phase 2 design (not enabled in production)
 
 Compare model-only, tool-assisted, auto routing and council configurations
 on identical held-out tasks and budgets. Ingest signed or independently
@@ -68,3 +68,49 @@ Challenge scoring invariants, coverage, retrieval failures, catalog truthfulness
 and lack of route activation. Reproduce on Node 22; inspect dependency and
 secret gates. Review stacked workflow/artifact changes before integration.
 No merge or promotion.
+
+## Phase 2 candidate — 2026-12-05
+
+Frozen parent e0704c22a8aa88a0723eec642edc33c269936728, PR #760.
+Default-off server-injected shadow observer uses the existing policy-screened
+candidates. It does not dispatch or modify routes, budget, council or approvals.
+Sensitive, attachment, tool, MOVO and non-Max/Ultra requests are excluded.
+No new public route, provider credentials, dependencies or database changes.
+
+Versioned exact grader, pinned source revision, suite digest, Ed25519 report
+signature with independently trusted key, executed identity check, one repair
+for malformed output, bounded timeout and total deadline. Incorrect answers
+are never retried. Do not store private cases or grading keys in retrieval,
+training, logs or git. Trusted executors must enforce cancellation: the runner
+cannot forcibly terminate a non-cooperative promise. A signature alone does not
+establish dataset independence or truth of the signer's assertions.
+Shadow ranks comparable signed provider evidence only: >=30 cases, age <=30 days,
+identical suite/profile/revision/tier/time limits, no infra/invalid output,
+nonoverlapping 95% Wilson intervals plus a 2-point margin. This is a conservative
+heuristic, not a paired significance test. No actual provider scores exist.
+
+Offline Benchmark Lab renders verified non-fixture aggregates. Local CLI:
+    node scripts/eval/run-frontier-local.js /path/to/private-manifest.json /path/to/new-output-directory
+Manifest: {"suites":[{"version":"...","task":"reasoning","split":"heldout","cases":[{"id":"...","prompt":"...","expected":"..."}]}]}
+Use private storage outside the repository; local signer is ephemeral; the
+command exports only the public key and calls no providers.
+
+Actual Python-generated private arithmetic and percentage suites: 40/40 each;
+0 invalid, infrastructure failures or repairs. Measures unchanged deterministic
+logic only, NOT an AI or official benchmark. SHA256 suite digests:
+- 36188fc32392881a31872ba60e04bc7881d96589d7598458474014ddefce908a
+- f395ea757bd2f4582166d7811210e9b1fc804123866be424b7363bc18428bb8b
+
+Isolated Vercel Node 24.22.3: full regression 1384 passed, 0 failed, 1 skipped.
+Chromium: 320x568, 390x844, 768x1024, 1440x900, 844x390; both themes;
+10/10 passed, no horizontal overflow, page errors or external requests.
+Native details expanded by keyboard and collapsed by pointer. Screenshot
+contact sheet inspected via headless capture after desktop relay failed.
+Start-aligned grid cards address excess space; browser rerun passed.
+
+Review gate: verify evidence trust boundary, actual executed identity and
+cost reservation, no private case contamination, unchanged policy behavior,
+failure classifications, accessibility and offline status. Independent Claude
+review is prepared, not obtained. Production integration, provider benchmark
+execution, persistent Owner Console Lab and advanced task graphs remain pending.
+No merge, production migration or publication.

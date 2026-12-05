@@ -1,3 +1,7 @@
+## Frontier Intelligence Phase 2 — 2026-12-05
+
+- Add opt-in shadow policy observer, signed held-out grading, timeout and identity checks, conservative ranking and offline verified Benchmark Lab. Two private local suites measured 80/80 tasks; no provider scores or production changes. Preserve prior PRs and existing policy, council, budget, artifacts and approval flows. Evidence and review gates: docs/frontier-intelligence.md.
+
 ## Frontier benchmark integrity foundation — 2026-12-05
 
 - Extend existing benchmark with an unmeasured 14-area catalog and offline CLI. Reject malformed, inconsistent, duplicate and empty evidence without publishing invalid scores or deltas. Record baseline and review gates in docs/frontier-intelligence.md. No routing, UI, dependency, legal or database changes.
