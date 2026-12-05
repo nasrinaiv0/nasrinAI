@@ -12,6 +12,15 @@ const rule = config.headers[0];
 const header = (name) => rule.headers.find((h) => h.key.toLowerCase() === name.toLowerCase())?.value;
 const matches = (path) => new RegExp('^' + rule.source + '$').test(path);
 
+test('uses the "Other" preset: public/ on the CDN and api/ functions, never server.js as the whole app', () => {
+  // With the "Node" preset Vercel ran server.js for every request, so the /v1/* rewrites to
+  // /api/index reached an app that does not know that path and the whole API answered 404
+  // (production, 2026-12-04). null pins "Other" whatever the dashboard setting says.
+  assert.ok(Object.hasOwn(config, 'framework'));
+  assert.equal(config.framework, null);
+  assert.ok(config.rewrites.some((r) => r.source === '/v1/:path*' && r.destination === '/api/index?__path=/v1/:path*'));
+});
+
 test('runs in Singapore', () => {
   assert.deepEqual(config.regions, ['sin1']);
 });
