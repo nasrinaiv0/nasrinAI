@@ -209,6 +209,7 @@ export function createOpenRouterClient({
     else if (task === 'transcription') models = models.filter((item) =>
       ['text', 'transcription'].some((modality) => item.architecture?.output_modalities?.includes(modality)));
     else models = models.filter((item) => item.architecture?.output_modalities?.includes(output));
+    if (ENDPOINT[task] === ENDPOINT.chat) models = models.filter((item) => item.architecture?.input_modalities?.includes('text'));
     const input = TASK_INPUT[task];
     if (input) models = models.filter((item) => item.architecture?.input_modalities?.includes(input));
     if (requiresTools) models = models.filter((item) => Array.isArray(item.supported_parameters) && item.supported_parameters.includes('tools'));
@@ -603,7 +604,7 @@ export function createOpenRouterVideoProvider({ client, model = null, tier = 'ma
 // alias uses the same client and is reserved for basic chat.
 export function createOpenRouterProvider({ apiKey, model = 'openrouter/free', client = null }) {
   const openrouter = client || createOpenRouterClient({ apiKey });
-  const supportedTasks = new Set(['chat', 'research', 'coding', 'debugging', 'scraping', 'generation', 'rendering', 'extraction', 'editing', 'analysis', 'vision']);
+  const supportedTasks = new Set(['chat', 'research', 'coding', 'scraping', 'generation', 'rendering', 'extraction', 'editing', 'vision']);
   const normalizeTask = (task) => task === 'debugging' ? 'coding' : supportedTasks.has(task) ? task : 'chat';
   return {
     id: 'openrouter',
@@ -618,7 +619,7 @@ export function createOpenRouterProvider({ apiKey, model = 'openrouter/free', cl
     // Capability-aware live discovery across OpenRouter's task-specific catalogs.
     // Discovery is not verification; each route must still make a valid endpoint call.
     async listModelsForTask({ task = 'chat', requiresTools = false, attachments = [] } = {}) {
-      return openrouter.listModelsForTask({ task, requiresTools, attachments });
+      return openrouter.listModelsForTask({ task: TASK_OUTPUT[task] ? task : normalizeTask(task), requiresTools, attachments });
     },
     async healthCheck() {
       try { return (await openrouter.listModels()).length > 0; } catch { return false; }

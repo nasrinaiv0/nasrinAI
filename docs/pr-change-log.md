@@ -1,3 +1,9 @@
+## Discover the OpenRouter free chat pool for Quick Free — 2026-12-05
+
+- Quick Free and guest chat can route to newly listed OpenRouter `:free` models that support the request. The live catalog verifies additional IDs and leaves out models that cannot accept text chat, attachments, or tools as required. The built-in candidates remain available when discovery fails.
+- All OpenRouter attempts continue to require no-training routing. Existing request limits, paid-tier rules, and GPT-6 Luna and direct-provider fallback behavior remain in effect.
+- The routing regression exercises two newly listed free models and verifies that both requests deny training when the first returns a data-policy error. The full Node suite passed 1,393 tests and skipped one. No migrations or environment changes are required.
+
 ## Require no-training routing on OpenRouter — 2026-12-05
 
 - NasrinAI sends `provider.data_collection: "deny"` on all OpenRouter inference requests, including free chat, web research, media generation, speech, transcription, decisions, embeddings and reranking. Existing provider preferences are respected within OpenRouter's data policy. An OpenRouter route without an eligible endpoint returns an availability error.

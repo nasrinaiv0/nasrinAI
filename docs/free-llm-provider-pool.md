@@ -65,7 +65,7 @@ Cloudflare Workers AI additionally needs `CLOUDFLARE_ACCOUNT_ID`. Gemini continu
 ## Routing and safety rules
 
 1. A provider is enabled only when its key and model are configured.
-2. A provider is a free routing candidate only when the selected model is an exact match in its `*_FREE_MODELS` allowlist.
+2. Direct providers use exact matches from their `*_FREE_MODELS` allowlists. OpenRouter can also use task-compatible `:free` IDs discovered in its live catalog for Quick Free and guest chat.
 3. Only exact allowlisted free model IDs receive zero estimated model cost. An unknown model is not assumed free.
 4. Free-provider requests are treated as external and potentially training/logging-enabled. Sensitive messages and attachments are not sent to these providers by default.
 5. The existing tier ceiling, per-user/hourly abuse controls, budget checks, response validation, retry bounds, and fallback policy remain in force.
