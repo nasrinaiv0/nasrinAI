@@ -7,8 +7,9 @@
 
 NasrinAI's AI work moves to Python, one area at a time, as Vercel Python functions in the same project and domain:
 skills, RAG and knowledge retrieval, agents and tools, crawling and fetching, research, and model orchestration.
-Auth, payments, plans, NCC, Connect, storage and the HTTP app stay in JavaScript (Node 22). The browser app moves
-to TypeScript in a later phase.
+Author the browser, Node application, and tooling in TypeScript or Python. Node 22 continues to serve auth, payments,
+plans, NCC, Connect, storage, and HTTP until individual Python replacements meet their release gates. Existing
+JavaScript runtime entry points and browser assets are generated from TypeScript source.
 
 ## Rules
 

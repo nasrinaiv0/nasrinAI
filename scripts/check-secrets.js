@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { sensitive } from './teacher/pipeline.js';
 
-const SKIP = [/^scripts\/teacher\/pipeline\.js$/, /^reference\//, /\.(png|ico|jpg|jpeg|webp|gif|pdf)$/i];
+const SKIP = [/^(?:scripts\/teacher\/pipeline\.js|typescript\/runtime\/scripts\/teacher\/pipeline\.ts)$/, /^reference\//, /\.(png|ico|jpg|jpeg|webp|gif|pdf)$/i];
 
 export function scan(files, read) {
   const found = [];

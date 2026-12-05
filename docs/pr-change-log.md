@@ -1,3 +1,8 @@
+## TypeScript runtime source baseline — 2026-12-05
+
+- Make TypeScript the editable source for executable Node, browser, script, and test files. Preserve existing runtime and deployment paths as generated artifacts. Generate the existing strict browser assets separately. Gate tests on source parity and keep generated tests as the only test entry points.
+- Includes pinned development-only Node declarations. Preserve the current application and deployment contracts.
+
 ## Add first-party coding workflows and full-stack verification — 2026-12-05
 
 - Added six NasrinAI coding workflows for websites, implementation, debugging, review, tests and migrations. The composer exposes slash commands, and Code selects a matching workflow for recognizable requests and continuations. The website workflow connects persistence, API routes and responsive UI in testable steps.
