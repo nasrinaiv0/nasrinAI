@@ -280,7 +280,7 @@ export function createOpenRouterClient({
         if (resolution && (!list('supported_resolutions') || !list('supported_resolutions').includes(resolution))) throw new ProviderError('config', 'Configured OpenRouter video model does not advertise the requested resolution');
         if (aspectRatio && (!list('supported_aspect_ratios') || !list('supported_aspect_ratios').includes(aspectRatio))) throw new ProviderError('config', 'Configured OpenRouter video model does not advertise the requested aspect ratio');
         if (requirements.generateAudio === true && match.generate_audio !== true && match.supports_audio_generation !== true) throw new ProviderError('config', 'Configured OpenRouter video model does not advertise generated audio support');
-        
+
       }
       return match;
     };
@@ -463,7 +463,7 @@ export function createOpenRouterClient({
   async function createVideo({ model, preferred = [], tier = 'max', prompt, signal, ...options }) {
     const selected = await selectModel('video', model ? [cleanModelId(model)] : preferred, {
       tier, duration: options.duration, resolution: options.resolution, fps: options.fps, aspectRatio: options.aspect_ratio,
-      generateAudio: options.generate_audio === true, 
+      generateAudio: options.generate_audio === true,
     });
     if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 8000) throw new ProviderError('config', 'Video prompt must be 1–8000 characters');
     // Never send a parameter that is unset (for example fps when the model lists none).
