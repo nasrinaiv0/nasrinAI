@@ -44,6 +44,14 @@
   [
    "https://dx.doi.org/10.1145/3292500.3330701]",
    "10.1145/3292500.3330701"
+  ],
+  [
+   "https://example.org/archive/%FF",
+   null
+  ],
+  [
+   "https://example.org/archive/%FF DOI:10.1038%2Farticle",
+   "10.1038/article"
   ]
  ],
  "people": [

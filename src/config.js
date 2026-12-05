@@ -597,6 +597,7 @@ export function loadConfig(env = process.env) {
   };
   const pythonReader = pythonFunction('PY_LINK_READER', 'reader', '');
   const pythonCite = pythonFunction('PY_CITE', 'citation lookup', 'cite');
+  const pythonPagePreviews = pythonFunction('PY_PAGE_PREVIEWS', 'page preview reader', '');
   // A bad optional limit falls back to its default with a warning instead of
   // taking the whole site down.
   const softInt = (name, value, fallback, min, max) => {
@@ -1019,7 +1020,8 @@ export function loadConfig(env = process.env) {
       // Optional Python link reader (ADR-005). Off unless all three are set.
       python: pythonReader,
       // Optional Python citation lookup (PY_CITE); src/web/cite.js stays the fallback.
-      pythonCite
+      pythonCite,
+      pythonPagePreviews
     }),
     weather: Object.freeze({ googleApiKey: String(env.GOOGLE_WEATHER_API_KEY || env.GOOGLE_MAPS_PLATFORM_API_KEY || env.GOOGLE_MAPS_API_KEY || '').trim() }),
     maps: Object.freeze({ serverApiKey: String(env.GOOGLE_MAPS_SERVER_API_KEY || env.GOOGLE_MAPS_PLATFORM_API_KEY || env.GOOGLE_MAPS_API_KEY || '').trim(), browserApiKey: String(env.GOOGLE_MAPS_BROWSER_API_KEY || '').trim() }),

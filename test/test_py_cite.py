@@ -45,13 +45,12 @@ class JavaScriptRules(unittest.TestCase):
         self.assertTrue(cite.truthy([]) and cite.truthy({}))
         self.assertFalse(cite.truthy(0) or cite.truthy('') or cite.truthy(None) or cite.truthy(float('nan')))
 
-    def test_malformed_percent_escapes_fail_like_decode_uri_component(self):
-        with self.assertRaises(ValueError):
-            cite.doi_of('10.1234/%ff%fe')
+    def test_malformed_percent_escapes_are_preserved(self):
+        self.assertEqual(cite.doi_of('10.1234/%ff%fe'), '10.1234/%ff%fe')
 
-    def test_a_null_crossref_author_is_refused(self):
-        with self.assertRaises(TypeError):
-            cite.meta_from_crossref({'author': [None]}, '10.1/x')
+    def test_an_empty_crossref_author_does_not_discard_the_remaining_names(self):
+        source = cite.meta_from_crossref({'author': [None, {'family': 'Cruz', 'given': 'Ana'}, {'name': 'Research Team'}]}, '10.1234/study')
+        self.assertEqual(source['authors'], [{'family': 'Cruz', 'given': 'Ana'}, {'literal': 'Research Team'}])
 
 
 PAGE = ('<meta name="citation_title" content="Paper"><meta name="citation_doi" content="10.1234/p">'
@@ -137,7 +136,6 @@ class Crossref(unittest.TestCase):
         self.assertIsNone(cite.crossref('10.1/a', open_impl=self.opener({}, error=urllib.error.URLError('down'))))
         self.assertIsNone(cite.crossref('10.1/a', open_impl=self.opener(b'{nope')))
         self.assertIsNone(cite.crossref('10.1/a', open_impl=self.opener({'message': None})))
-        self.assertIsNone(cite.crossref('10.1/a', open_impl=self.opener({'message': {'author': [None]}})))
         self.assertIsNone(cite.crossref('10.1/a', open_impl=self.opener(b'x' * (cite.CROSSREF_MAX_BYTES + 1))))
 
 

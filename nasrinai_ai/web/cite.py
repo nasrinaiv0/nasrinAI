@@ -36,7 +36,7 @@ _TRIM = re.compile('^[' + _JS_WS + ']+|[' + _JS_WS + ']+$')
 _TAGS = re.compile(r'<[^>]*>')
 _DOI = re.compile(r'\b(10\.\d{4,9}/[^"<>' + _JS_WS + ']+)', re.I | re.A)
 _DOI_TAIL = re.compile(r'[.,;)\]]+$')
-_LONE_PERCENT = re.compile(r'%(?![0-9a-f]{2})', re.I)
+_PERCENT_BYTES = re.compile(r'(?:%[0-9a-f]{2})+', re.I)
 _ISO_DAY = re.compile(r'^(\d{4})(?:[-/](\d{1,2})(?:[-/](\d{1,2}))?)?', re.A)
 _GROUP = re.compile(r'\b(university|institute|organization|organisation|association|council|department|ministry'
                     r'|team|staff|inc\.?|ltd\.?|corp\.?)\b', re.I | re.A)
@@ -152,29 +152,22 @@ def decode(value: Any) -> str:
 
 
 def _decode_uri_component(text: str) -> str:
-    """decodeURIComponent: %XX runs must be valid UTF-8, otherwise it fails (URIError in JavaScript)."""
-    out, i = [], 0
-    while i < len(text):
-        if text[i] != '%':
-            out.append(text[i])
-            i += 1
-            continue
-        raw = bytearray()
-        while i < len(text) and text[i] == '%':
-            pair = text[i + 1:i + 3]
-            if len(pair) < 2 or not all(c in '0123456789abcdefABCDEF' for c in pair):
-                raise ValueError('malformed URI sequence')
-            raw.append(int(pair, 16))
-            i += 3
-        out.append(raw.decode('utf-8'))  # strict: invalid UTF-8 raises like URIError
-    return ''.join(out)
+    """Decode valid UTF-8 escape runs and leave unreadable runs as written."""
+    def decode(match: re.Match) -> str:
+        part = match[0]
+        try:
+            return urllib.parse.unquote(part, errors='strict')
+        except UnicodeDecodeError:
+            return part
+
+    return _PERCENT_BYTES.sub(decode, text)
 
 
 # ---------- parsing ----------
 
 def doi_of(text: Any) -> str | None:
     source = js_string(text) if truthy(text) else ''
-    m = _DOI.search(_decode_uri_component(_LONE_PERCENT.sub('%25', source)))
+    m = _DOI.search(_decode_uri_component(source))
     return _DOI_TAIL.sub('', m.group(1)).lower() if m else None
 
 
@@ -331,14 +324,12 @@ def _whole(value: Any) -> Any:
 
 
 def meta_from_crossref(w: Any, doi: str) -> dict:
-    """Crossref's record for one DOI -> citation details. Raises on a null author, as the JavaScript does."""
+    """Convert Crossref's bibliographic record into citation details."""
     issued = _or(prop(w, 'issued'), prop(w, 'published'), prop(w, 'published-print'), prop(w, 'published-online'), {})
     date = _or(prop(prop(issued, 'date-parts'), '0'), [])
     year, month, day = (prop(date, str(i)) for i in range(3))
     authors = []
     for a in concat(_or(prop(w, 'author'), []))[:50]:
-        if a is None:
-            raise TypeError('null author')
         if truthy(prop(a, 'family')):
             authors.append({'given': clean(prop(a, 'given'), 120), 'family': clean(prop(a, 'family'), 120)})
         elif truthy(prop(a, 'name')):
@@ -398,11 +389,8 @@ def lookup(url: Any = None, doi: Any = None, *, read_link_impl: Callable = read_
            crossref_impl: Callable = crossref) -> dict:
     """{citation} or {error, detail?}. The Node server applies the rate limit and adds `accessed`."""
     page_url = js_trim(url)[:2000] if isinstance(url, str) else ''
-    try:
-        asked = doi_of(doi) if isinstance(doi, str) else None
-        found = asked or doi_of(page_url)
-    except ValueError:
-        return {'error': 'invalid_request'}
+    asked = doi_of(doi) if isinstance(doi, str) else None
+    found = asked or doi_of(page_url)
     if not page_url and not asked:
         return {'error': 'invalid_request'}
     from_page = None
