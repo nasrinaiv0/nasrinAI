@@ -1,5 +1,26 @@
 # Coding chat
 
+## NasrinAI coding workflows
+
+Code selects a workflow for recognizable coding requests and keeps it when you ask it to continue. You can also type a command in the chat composer to choose one directly.
+
+| Command | Workflow |
+| --- | --- |
+| `/frontier-website` | Build a dynamic website in working slices, from data and API contracts to responsive UI, persistence and tests. |
+| `/frontier-code` | Trace the entry point, implement the requested behavior and test it. |
+| `/frontier-debug` | Capture the failure, isolate the cause, fix it and rerun the failing check. |
+| `/frontier-review` | Review a diff and its callers and report actionable findings with file locations. |
+| `/frontier-test` | Add regression and boundary tests using the repository’s test harness. |
+| `/frontier-migration` | Prepare and verify a compatible migration and record recovery steps. |
+
+For connected repositories, these workflows use the existing isolated editor, test runner and browser preview. If the model tries to finish after a workspace edit without a passing check, NasrinAI asks it once to verify the latest edits within the turn’s tool and time limits. A check or preview uses the same workspace and repository ref as the edits. Without connected execution, NasrinAI can provide a patch or files and identifies the checks it could not run. Publishing changes still uses the existing approval flow.
+
+### Model capabilities and benchmark evidence
+
+Smart routing reads OpenRouter’s live task-capability catalog, then applies plan, tool support, privacy, and spend rules. The website workflow breaks implementation into smaller steps so a model can use actual file, command and browser results to guide each step.
+
+Operators can optionally set `FRONTIER_CODING_EVIDENCE` to a JSON object with `publicKey` (the trusted runner’s Ed25519 public key in PEM format), `revision` (the grader’s pinned 40-character Git SHA), and `reports` (signed envelopes from `runHeldoutEvaluation`). Reports must match the skill, task, tier, run profile and grader revision. Use the skill command name followed by `-tools-v1` or `-text-v1` as the profile, for example `frontier-website-tools-v1`. A paid skill can promote an eligible candidate only with fresh, comparable provider measurements and a clear advantage over the existing first choice. Missing, unsigned, stale or incomparable scores leave the standard routing order in place. Live catalog entries establish advertised capabilities. Measured performance comes from the separate held-out evaluation.
+
 A dedicated chat for building software, always inside a project.
 
 ## Opening it

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Release review</title>
+  <style>
+    :root { color-scheme: light dark; --canvas: #f5f6fa; --surface: #fff; --ink: #202239; --muted: #53566e; --line: #cdcfe0; --accent: #4438a8; }
+    @media (prefers-color-scheme: dark) {
+      :root { --canvas: #151624; --surface: #212337; --ink: #f3f4fd; --muted: #c4c6dd; --line: #444763; --accent: #cbc3ff; }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: var(--canvas); font: 1rem/1.6 system-ui, sans-serif; }
+    main { width: min(100%, 66rem); margin-inline: auto; padding: clamp(1.25rem, 5vw, 4rem); }
+    h1 { font-size: clamp(2.5rem, 7vw, 4.5rem); line-height: 1; letter-spacing: -.06em; margin: 0; }
+    header { margin-block-end: 2rem; }
+    header p, .state { color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; align-items: start; }
+    .card { min-width: 0; padding: 1.25rem; background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; }
+    h2 { font-size: 1rem; margin: 0; }
+    .state { margin: .5rem 0 0; }
+    summary { display: list-item; min-height: 44px; padding: .55rem 0; cursor: pointer; color: var(--accent); font-weight: 650; }
+    summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+    .review-notes { padding-top: .65rem; border-top: 1px solid var(--line); }
+    @keyframes reveal { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+    @media (prefers-reduced-motion: no-preference) {
+      summary { transition: color 160ms ease-out; }
+      details[open] .review-notes { animation: reveal 180ms ease-out both; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Release review</h1>
+      <p>Check the proposed changes before approving the release.</p>
+    </header>
+    <section class="grid" aria-label="Release readiness">
+      <article class="card">
+        <h2>Interface checks</h2>
+        <p class="state">3 checks ready for review</p>
+        <details id="review">
+          <summary>Review checks</summary>
+          <div class="review-notes">
+            <ul><li>Responsive layout</li><li>Keyboard navigation</li><li>Reduced motion</li></ul>
+          </div>
+        </details>
+      </article>
+      <article class="card">
+        <h2>Open issues</h2>
+        <p class="state">No issues have been reported.</p>
+      </article>
+    </section>
+  </main>
+</body>
+</html>

@@ -8,19 +8,8 @@ import { estimateTokens } from './token-estimate.js';
 import { redactForProvider } from './redact.js';
 import { HttpError } from '../http/errors.js';
 import { prioritizeOpenRouterCandidates } from './openrouter-catalog.js';
-import { OPENROUTER_MODEL_ROUTING } from './openrouter-tier-routing.js';
 import { isOpenRouterChatCandidateEligible } from './openrouter-runtime-eligibility.js';
 import { needsWeb } from '../web/search.js';
-
-// Quick Free/Guest OpenRouter chat is restricted to the maintained NasrinAI
-// routing catalog. Live discovery may verify availability, but must never expand
-// entitlements by injecting arbitrary newly-listed :free models.
-const QUICK_FREE_OPENROUTER_CHAT_IDS = new Set(OPENROUTER_MODEL_ROUTING
-  .filter((entry) => entry.tiers.some((tier) => tier === 'guest' || tier === 'quick-free')
-    && entry.endpoint === 'chat'
-    && ['text', 'safety'].includes(entry.category)
-    && /:free$/i.test(entry.id))
-  .map((entry) => entry.id));
 
 // The routing policy (Phase 4.1), between chat and the router:
 //
@@ -37,7 +26,7 @@ const FAILOVER = new Set([...RETRYABLE, 'config']);
 const CONFIG_COOLDOWN_MS = 10 * 60_000;
 const EFFORT_FACTOR = { none: 0, minimal: 0.25, low: 0.5, medium: 1, high: 2, xhigh: 3, max: 4 };
 
-export function createPolicy({ config, provider, logger, budget = null, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), retryWaitMs = 1500, failureCooldownMs = 30_000, shadow = null }) {
+export function createPolicy({ config, provider, logger, budget = null, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), retryWaitMs = 1500, failureCooldownMs = 30_000, shadow = null, codingEvidence = null }) {
   const r = config.ai.routing;
   // A level's history budget (Vercel ROUTE_LEVEL_n_HISTORY_CHARS); 0 or unset
   // uses the shared, always-finite AI_HISTORY_CHARS.
@@ -94,21 +83,25 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
     maxRequestUsd: null,
 
     // What the message needs and where it may go. tier: nasrinai | pro | max | ultra.
-    plan({ tier, paidQuick = false, message, history = [], attachments = [], movoScoped = false }) {
+    plan({ tier, paidQuick = false, message, history = [], attachments = [], movoScoped = false, codingSkill = null }) {
       const c = classify({ message, history, attachments });
+      const skill = movoScoped ? null : codingSkill;
+      const task = skill?.task || c.task;
+      const wanted = Math.max(c.level, skill?.level || 1);
       const [lo, hi] = r.tierRange[tier] || r.tierRange.nasrinai;
-      const level = Math.min(hi, Math.max(lo, c.level));
+      const level = Math.min(hi, Math.max(lo, wanted));
       const text = [message, ...history.slice(-6).map((m) => m.content)].join('\n');
       const sensitive = attachments.length > 0 || redactForProvider(text) !== text;
       // Free Quick answers heavy work, pages to read/scrape, current-web questions
       // and attached files with GPT-6 Luna as one of its main models (see run()).
       const freeQuickPlan = tier === 'nasrinai' && paidQuick !== true;
-      const lunaPrimary = movoScoped === true || freeQuickPlan && (c.level >= 3
-        || ['coding', 'debugging', 'architecture', 'reasoning', 'planning', 'analysis', 'research'].includes(c.task)
+      const lunaPrimary = movoScoped === true || freeQuickPlan && (wanted >= 3
+        || ['coding', 'debugging', 'architecture', 'reasoning', 'planning', 'analysis', 'research'].includes(task)
         || attachments.length > 0
         || /https?:\/\/|\b(?:scrap|crawl|extract)\w*/i.test(String(message || ''))
         || needsWeb(message));
-      return { tier, paidQuick: tier === 'nasrinai' && paidQuick === true, lunaPrimary, movoScoped: movoScoped === true, task: c.task, wanted: c.level, level, floor: lo, ceiling: hi, reasons: c.reasons, sensitive,
+      return { tier, paidQuick: tier === 'nasrinai' && paidQuick === true, lunaPrimary, movoScoped: movoScoped === true, task, wanted, level, floor: lo, ceiling: hi, reasons: c.reasons, sensitive,
+        ...(skill ? { codingSkill: skill.id } : {}),
         // Heavy, scraping, web and file answers on free Quick get the roomier
         // level-3 reply and history budget, so a long answer is not cut at the
         // Quick chat size. Allowances and reservations still apply as usual.
@@ -191,19 +184,16 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
       let ignoreCooldowns = false;   // set once when every candidate is cooling down: try them anyway rather than fail
       let emptyFailovers = 0;        // empty or cut-off answers that moved on to another model
       let lastEmpty = null;          // the last empty answer, returned only if no other model is left
-      // Live catalog candidates extend paid-tier routing without changing the
-      // Quick/guest allowlist. Failure to read the catalog must not block static
-      // configured routes.
-      let liveOpenRouterModels = [];
-      // Discover live OpenRouter text-capable models for every tier. Guest/Quick
-      // are filtered to :free IDs below, while paid tiers may use the broader list.
+      // Live discovery supplies task-compatible :free variants for Quick Free
+      // and guests. Configured models can still be tried if discovery fails.
+      let liveOpenRouterModels = new Set();
       if (typeof provider.listModelsForTask === 'function') {
         try {
-          liveOpenRouterModels = await provider.listModelsForTask('openrouter', {
+          liveOpenRouterModels = new Set(await provider.listModelsForTask('openrouter', {
             task: plan.task,
             requiresTools: Array.isArray(req.tools) && req.tools.length > 0,
             attachments
-          });
+          }));
         } catch (catalogError) {
           logger.warn('OpenRouter live model discovery failed; using configured routes', {
             task: plan.task, error: catalogError?.message || 'unknown'
@@ -227,7 +217,7 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
           const configuredOpenRouterIds = new Set((tierCandidates || [])
             .filter((candidate) => candidate.provider === 'openrouter')
             .map((candidate) => candidate.model));
-          const dynamicOpenRouterCandidates = liveOpenRouterModels
+          const dynamicOpenRouterCandidates = [...liveOpenRouterModels]
             .filter((model) => !configuredOpenRouterIds.has(model))
             .map((model) => ({ provider: 'openrouter', model, effort: null }));
           // Try live-discovered candidates before the static shortlist so
@@ -276,12 +266,7 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
               paidQuick: plan.paidQuick,
               task: plan.task,
               verifiedIds: liveOpenRouterModels
-            }) && (
-              (strictQuickFree && (QUICK_FREE_OPENROUTER_CHAT_IDS.has(candidate.model) || candidate.model === 'openai/gpt-6-luna'))
-              || (freeQuick && !strictQuickFree)
-              || (paidQuick && !/:free$/i.test(candidate.model) && candidate.model !== 'openai/gpt-6-luna')
-              || (!freeQuick && !paidQuick)
-            );
+            });
           });
           if (strictQuickFree) {
             const eligibleFreeKeys = eligibleCandidates
@@ -354,7 +339,7 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
           // In non-OpenRouter test/local configurations, preserve a usable
           // tier-model fallback if all configured level candidates were filtered
           // out. Do not use this escape hatch for free Quick with OpenRouter,
-          // where the free-model allowlist must remain authoritative.
+          // where the free-model eligibility checks must remain authoritative.
           if (!candidates.length && !r.quickNemotronOnly) {
             const fallbackTier = config.ai.tiers?.[plan.tier] || config.ai.tiers?.nasrinai;
             if (fallbackTier) candidates.push(fallbackTier);
@@ -385,28 +370,33 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
             });
             if (b) { why.push(`${s.provider}:${s.model} (${b})`); continue; }
             spec = s; at = l;
-            // Optional server-side diagnostic only. Never dispatch another model,
-            // change the selected spec, or pass prompt/account data to the observer.
-            if (shadow && typeof shadow.onDecision === 'function' && !req.signal?.aborted
-                && !plan.sensitive && !plan.movoScoped && ['max', 'ultra'].includes(plan.tier)
-                && attachments.length === 0 && !req.tools?.length) {
+            const hasTools = Boolean(req.tools?.length);
+            const canRank = !req.signal?.aborted && !plan.sensitive && !plan.movoScoped && !attachments.length;
+            const evidence = canRank && plan.codingSkill && !freeQuick && calls === 0 ? codingEvidence : null;
+            const observe = canRank && !hasTools && ['max', 'ultra'].includes(plan.tier) && typeof shadow?.onDecision === 'function';
+            if (evidence || observe) {
               try {
                 const eligible = candidates.filter(candidate => {
                   const key = `${candidate.provider}:${candidate.model}:${candidate.effort}`;
                   return !tried.has(key) && !unavailableGateways.has(candidate.provider)
                     && (ignoreCooldowns || (failureCooldowns.get(key) || 0) <= now())
                     && !excluded.has(`${candidate.provider}:${candidate.model}`)
+                    && (!evidence || !hasTools || candidate.provider !== 'openrouter' || liveOpenRouterModels.has(candidate.model))
                     && !blocker(candidate, { sensitive: plan.sensitive, attachments,
-                      inputTokens, level: l, left, minOut: minTokens, reqToolsCount: 0,
+                      inputTokens, level: l, left, minOut: minTokens, reqToolsCount: req.tools?.length || 0,
                       tier: plan.tier, task: plan.task });
-                }).map(({provider, model, effort}) => ({provider, model, effort: effort ?? null}));
-                const selected = {provider:s.provider,model:s.model,effort:s.effort ?? null};
-                const decision = rankShadow({eligible,selected,reports:shadow.reports,
-                  publicKey:shadow.publicKey,profile:shadow.profile,revision:shadow.revision,
-                  task:plan.task,tier:plan.tier,paidQuick:plan.paidQuick===true,now:now()});
-                // An asynchronous observer must not block or reject the generation.
-                Promise.resolve(shadow.onDecision({selected,decision,level:l})).catch(()=>{});
-              } catch { /* shadow diagnostics fail closed */ }
+                });
+                const byIdentity = new Map(eligible.map(candidate => [JSON.stringify([candidate.provider, candidate.model, candidate.effort ?? null]), candidate]));
+                const rank = (source, profile) => rankShadow({
+                  eligible, selected: s, reports: source.reports, publicKey: source.publicKey, profile, revision: source.revision,
+                  task: plan.task, tier: plan.tier, paidQuick: plan.paidQuick === true, now: now()
+                });
+                if (evidence) {
+                  const better = rank(evidence, plan.codingSkill + (hasTools ? '-tools-v1' : '-text-v1')).recommended;
+                  if (better) spec = byIdentity.get(JSON.stringify([better.provider, better.model, better.effort ?? null])) || s;
+                }
+                if (observe) Promise.resolve(shadow.onDecision({ selected: s, decision: rank(shadow, shadow.profile), level: l })).catch(() => {});
+              } catch { /* Invalid benchmark evidence cannot alter normal dispatch. */ }
             }
             break;
           }

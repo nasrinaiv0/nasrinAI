@@ -1,4 +1,18 @@
+import { createPublicKey } from 'node:crypto';
 import { verifyHeldoutReport, wilsonInterval } from '../knowledge/heldout-evaluation.js';
+
+export function readCodingEvidence(raw) {
+  if (typeof raw !== 'string' || !raw.trim() || Buffer.byteLength(raw) > 64_000) return null;
+  try {
+    const value = JSON.parse(raw);
+    if (/^[a-f0-9]{40}$/i.test(value?.revision || '') && typeof value.publicKey === 'string'
+      && value.publicKey.length <= 2048 && Array.isArray(value.reports) && value.reports.length <= 100) {
+      const publicKey = createPublicKey(value.publicKey);
+      if (publicKey.asymmetricKeyType === 'ed25519') return { publicKey, revision: value.revision, reports: value.reports };
+    }
+  } catch { /* Optional operator configuration. */ }
+  return null;
+}
 
 const routeKey = x => JSON.stringify([x?.provider,x?.model,x?.effort??null]);
 const sameRun = (a,b) => ['version','suiteVersion','digest','count','task','tier','paidQuick','profile','revision','kind','timeoutMs','deadlineMs'].every(k=>a[k]===b[k]);

@@ -17,4 +17,4 @@ for t in db/tests/*.test.sql; do
 done
 NASRINAI_TEST_DB="$DB" bash db/tests/027_daily_token_concurrency.sh
 
-NASRINAI_TEST_DB="$DB" bash db/tests/088_frontier_claim_concurrency.sh
+NASRINAI_TEST_DB="$DB" bash db/tests/091_frontier_claim_concurrency.sh

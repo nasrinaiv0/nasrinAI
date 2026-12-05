@@ -115,13 +115,39 @@ review is prepared, not obtained. Production integration, provider benchmark
 execution, persistent Owner Console Lab and advanced task graphs remain pending.
 No merge, production migration or publication.
 
+## Frontend coding and browser acceptance
+
+Code now asks for a clear visual hierarchy, reusable styles and components,
+coherent loading, empty, error and success states, effective keyboard and
+touch controls, and motion that respects `prefers-reduced-motion`. The isolated
+[browser tool](github.md#browser-render-test-screenshot-and-recording) renders
+current workspace edits and an optional cumulative diff. It reports measured
+viewport, overflow, and appearance settings separately from the test exit code.
+
+Run the credential-free frontend reference suite with Chromium available:
+
+```sh
+AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium npm exec --yes --package=agent-browser@0.39.1 -- python scripts/eval/run_frontier_ui.py
+```
+
+The reference fixture runs seven checks on each of twelve profiles. Profiles
+cover phone, tablet, and desktop in light and dark mode, with standard and
+reduced motion. They check measured viewport and responsive layout, theme,
+headings and empty-state content, keyboard interaction and visible focus,
+touch target size and contrast, and motion duration. A deliberate regression
+control injects overflow, removes the focus outline, and ignores reduced
+motion. The run fails if those regressions escape detection. The reported
+fraction covers this public reference fixture, never feeds shadow routing,
+and carries no provider result. Evaluating generated UI requires independently
+graded held-out tasks and the existing authorized evidence workflow.
+
 ## Phase 3 recovery — 2026-12-05
 
 Recovered the isolated Phase 3 patch from PR #760's final head 2a0aaf43f37ac7816d590afb5a55f5c036a79abf onto main 8e0e7157af27ff3ddc78df6f1837f9cb0566f455. Upstream cancellation safeguards and PRs #752/#759 are preserved.
 
 The isolated operator library requires signed expiring owner/tenant-bound approvals, exact suite digest, source revision, configured direct routes, token limits, and USD micro-unit limits. It uses the existing policy, router, adapters and spend ledger. No fallback, tools, retrieval or council calls during evaluation. Tests exercise the real router, adapter and budget with synthetic transport. No paid provider calls. The trusted operator must supply a private manifest, verified cost ceiling, atomic claim and signing key; injected isolation controls are trusted assertions, not OS sandbox enforcement. No web execution endpoint. Upstream model identity is checked; vendor alias stability is not guaranteed. The attempt allocation is a conservative ceiling, not actual billed cost. Real provider execution, provider-side spending limits, signer trust and independent review remain gated.
 
-Draft migration 086 adds append-only service-only claims and evidence storage with browser-deny RLS and owner-scoped keys. Protected owner session, same-origin POST and explicit import confirmation bind evidence to the owner. Every read re-verifies signatures and schema. Service-role access spans owners; direct client access is denied. Retention, signer rotation and provider claim attestation need release review. Optional FRONTIER_EVIDENCE_PUBLIC_KEY is a trusted Ed25519 public PEM; private keys remain outside Vercel. Unset means not configured. Do not migrate production or enable keys without approval.
+Draft migration 089 adds append-only service-only claims and evidence storage with browser-deny RLS and owner-scoped keys. Protected owner session, same-origin POST and explicit import confirmation bind evidence to the owner. Every read re-verifies signatures and schema. Service-role access spans owners; direct client access is denied. Retention, signer rotation and provider claim attestation need release review. Optional FRONTIER_EVIDENCE_PUBLIC_KEY is a trusted Ed25519 public PEM; private keys remain outside Vercel. Unset means not configured. Do not migrate production or enable keys without approval.
 
 Benchmark Lab is integrated into AI Ops Center with genuine verified results, provenance, Wilson intervals and comparable regression history. Browser acceptance used actual dashboard HTML/JS/CSS, real signature/evidence code and intercepted local API transport backed by an in-memory test adapter. Separate HTTP tests cover owner authentication and same-origin import. Two reused private local math suites remeasured 40/40 each; not provider or official frontier scores. PostgreSQL 18.6 full migration suite, SQL permissions/replay and token concurrency checks passed. Chromium mobile 390x844, tablet 768x1024 and desktop 1440x900, light and dark, passed confirmation, rendered cards, keyboard provenance and overflow/page-error checks; actual contact sheet inspected. No live preview browser acceptance or production changes. Independent Claude review pending.
 
