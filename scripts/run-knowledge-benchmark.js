@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { createOpenAIEmbedder } from '../src/ai/embeddings.js';
 import { PROGRAMMING_DOC_HOSTS } from '../src/knowledge/programming-context.js';
-import { KNOWLEDGE_BENCHMARK, KNOWLEDGE_BENCHMARK_VERSION, scoreBenchmarkAnswer, compareBenchmarkRuns } from '../src/knowledge/quality-benchmark.js';
+import { FRONTIER_CATALOG_VERSION, FRONTIER_CAPABILITY_AREAS, KNOWLEDGE_BENCHMARK, KNOWLEDGE_BENCHMARK_VERSION, scoreBenchmarkAnswer, compareBenchmarkRuns } from '../src/knowledge/quality-benchmark.js';
 
 function scoreAnswers(rows) {
   if (!Array.isArray(rows) || rows.length !== KNOWLEDGE_BENCHMARK.length) throw new Error('incomplete coverage');
@@ -25,9 +25,13 @@ async function offlineReport(path) {
 }
 
 const args = process.argv.slice(2);
+if (args.length === 1 && args[0] === '--catalog') {
+  console.log(JSON.stringify({ catalog_version: FRONTIER_CATALOG_VERSION, areas: FRONTIER_CAPABILITY_AREAS }, null, 2));
+  process.exit(0);
+}
 if (args.length) {
   if (args.length !== 2 || args[0] !== '--answers') {
-    console.error(JSON.stringify({ error: 'invalid_arguments', usage: 'npm run benchmark:knowledge -- --answers <file>' }));
+    console.error(JSON.stringify({ error: 'invalid_arguments', usage: 'npm run benchmark:knowledge -- --answers <file> or --catalog' }));
     process.exit(2);
   }
   try {

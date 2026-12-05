@@ -76,13 +76,17 @@ bounded JSON body. Node continues to select the model, validate citations,
 settle usage, and handle streaming search.
 
 Streaming and requests over 64 KiB use Node directly. Explicit pre-dispatch
-rejections can fall back to Node. A timeout, an ambiguous failure, or an
-oversized provider response does not replay the OpenRouter request. The existing
-optional Google fallback applies. No new query storage is introduced.
+rejections can fall back to Node within the original OpenRouter deadline. A
+timeout, an ambiguous failure, or an oversized or invalid provider response does
+not replay the OpenRouter request. Invalid JSON success responses are recorded
+as provider errors. The existing optional Google fallback applies. No new query
+storage is introduced. Both transports check the provider request against
+`test/fixtures/openrouter-search-parity.json`.
 
 For Vercel Preview, configure that environment's `PY_AI_URL`, sensitive
 `PY_AI_SECRET`, and `OPENROUTER_API_KEY`, enable `PY_OPENROUTER_SEARCH`, then
-redeploy. Test a JSON search and confirm citations and usage are present. Set
+redeploy. Test a non-streamed search and confirm citations and usage are present.
+A streamed chat request uses Node even when the flag is enabled. Set
 `PY_OPENROUTER_SEARCH=false` and redeploy to roll back.
 
 ## Browser TypeScript

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { rankShadow } from './frontier-shadow.js';
 import { createProviderSpendHooks } from './provider-billing.js';
 import { ProviderError } from './provider.js';
 import { classify } from './classify.js';
@@ -35,7 +36,7 @@ const FAILOVER = new Set([...RETRYABLE, 'config']);
 const CONFIG_COOLDOWN_MS = 10 * 60_000;
 const EFFORT_FACTOR = { none: 0, minimal: 0.25, low: 0.5, medium: 1, high: 2, xhigh: 3, max: 4 };
 
-export function createPolicy({ config, provider, logger, budget = null, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), retryWaitMs = 1500, failureCooldownMs = 30_000 }) {
+export function createPolicy({ config, provider, logger, budget = null, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), retryWaitMs = 1500, failureCooldownMs = 30_000, shadow = null }) {
   const r = config.ai.routing;
   // A level's history budget (Vercel ROUTE_LEVEL_n_HISTORY_CHARS); 0 or unset
   // uses the shared, always-finite AI_HISTORY_CHARS.
@@ -362,7 +363,31 @@ export function createPolicy({ config, provider, logger, budget = null, now = ()
               reqToolsCount: Array.isArray(req.tools) ? req.tools.length : 0, tier: plan.tier, task: plan.task
             });
             if (b) { why.push(`${s.provider}:${s.model} (${b})`); continue; }
-            spec = s; at = l; break;
+            spec = s; at = l;
+            // Optional server-side diagnostic only. Never dispatch another model,
+            // change the selected spec, or pass prompt/account data to the observer.
+            if (shadow && typeof shadow.onDecision === 'function' && !req.signal?.aborted
+                && !plan.sensitive && !plan.movoScoped && ['max', 'ultra'].includes(plan.tier)
+                && attachments.length === 0 && !req.tools?.length) {
+              try {
+                const eligible = candidates.filter(candidate => {
+                  const key = `${candidate.provider}:${candidate.model}:${candidate.effort}`;
+                  return !tried.has(key) && !unavailableGateways.has(candidate.provider)
+                    && (ignoreCooldowns || (failureCooldowns.get(key) || 0) <= now())
+                    && !excluded.has(`${candidate.provider}:${candidate.model}`)
+                    && !blocker(candidate, { sensitive: plan.sensitive, attachments,
+                      inputTokens, level: l, left, minOut: minTokens, reqToolsCount: 0,
+                      tier: plan.tier, task: plan.task });
+                }).map(({provider, model, effort}) => ({provider, model, effort: effort ?? null}));
+                const selected = {provider:s.provider,model:s.model,effort:s.effort ?? null};
+                const decision = rankShadow({eligible,selected,reports:shadow.reports,
+                  publicKey:shadow.publicKey,profile:shadow.profile,revision:shadow.revision,
+                  task:plan.task,tier:plan.tier,paidQuick:plan.paidQuick===true,now:now()});
+                // An asynchronous observer must not block or reject the generation.
+                Promise.resolve(shadow.onDecision({selected,decision,level:l})).catch(()=>{});
+              } catch { /* shadow diagnostics fail closed */ }
+            }
+            break;
           }
         }
         // Free Quick may use GPT-6 Luna only after every eligible free candidate across the allowed levels failed.

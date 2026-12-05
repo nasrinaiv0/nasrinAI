@@ -1,6 +1,7 @@
 """OpenRouter transport checks with no paid provider calls."""
 import json
 import unittest
+from pathlib import Path
 from unittest.mock import Mock
 
 from api.py.openrouter_search import MAX_BODY, handle
@@ -8,8 +9,9 @@ from nasrinai_ai.web.openrouter_search import MAX_RESPONSE_BYTES, request_search
 
 ENV = {'PY_AI_SECRET': 's' * 40, 'OPENROUTER_API_KEY': 'test-key'}
 HEADERS = {'authorization': 'Bearer ' + ENV['PY_AI_SECRET']}
-PAYLOAD = {'model': 'test-model', 'instructions': 'Find a source', 'input': [{'role': 'user', 'content': 'Latest news'}],
-           'max_output_tokens': 500, 'context': 'high', 'max_results': 20}
+PARITY = json.loads((Path(__file__).parent / 'fixtures' / 'openrouter-search-parity.json').read_text(encoding='utf-8'))
+PAYLOAD = {key: PARITY[key] for key in ('model', 'input', 'max_output_tokens')}
+PAYLOAD.update(instructions='Find a source', context='high', max_results=20)
 
 
 class Endpoint(unittest.TestCase):
@@ -29,13 +31,7 @@ class Endpoint(unittest.TestCase):
         }).encode(), ENV, search), (200, {'status': 200, 'body': '{}'}))
         args, _ = search.call_args
         self.assertEqual(args[1], 'test-key')
-        self.assertEqual(args[0], {
-            **{key: value for key, value in PAYLOAD.items() if key not in ('context', 'max_results')},
-            'tools': [{'type': 'openrouter:web_search', 'parameters': {
-                'engine': 'auto', 'max_results': 10, 'max_total_results': 20, 'search_context_size': 'high',
-            }}],
-            'include': ['web_search_call.action.sources'],
-        })
+        self.assertEqual(args[0], {**PARITY, 'instructions': 'Find a source'})
 
 
 class Provider(unittest.TestCase):

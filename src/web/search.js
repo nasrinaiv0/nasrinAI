@@ -119,6 +119,8 @@ export function createWebSearch({ apiKey, model, googleSearch = null, pythonSear
           resp = await pythonSearch({ ...request, context: searchContextSize, max_results: maxResults }, timeoutMs);
         }
         if (!resp) {
+          const remainingMs = Math.min(timeoutMs, Math.ceil(deadline - now()));
+          if (remainingMs <= 0) throw new DOMException('Search deadline elapsed', 'TimeoutError');
           resp = await fetchImpl(baseUrl + '/responses', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
@@ -128,7 +130,7 @@ export function createWebSearch({ apiKey, model, googleSearch = null, pythonSear
               include: ['web_search_call.action.sources'],
               ...(onText ? { stream: true } : {})
             }),
-            signal: AbortSignal.timeout(Math.max(0, Math.min(timeoutMs, deadline - now())))
+            signal: AbortSignal.timeout(remainingMs)
           });
         }
       } catch (err) {
@@ -278,10 +280,20 @@ export function createWebSearch({ apiKey, model, googleSearch = null, pythonSear
       }
 
       const data = await resp.json().catch(() => null);
+      if (!Array.isArray(data?.output)) {
+        emitTelemetry({
+          status: 'error', httpStatus: telemetryHttpStatus, latencyMs: now() - telemetryStartedAt,
+          providerRequestId: telemetryProviderRequestId, errorCode: 'invalid_provider_response',
+          responseSummary: { body_received: true }
+        });
+        const fallback = await googleFallback();
+        if (fallback) return fallback;
+        throw new ProviderError('unavailable', 'web search returned an invalid response');
+      }
       const parsed = parseResult(data);
       const citations = mergeCitations(parsed.citations);
       const text = stripUnverifiedUrls(parsed.text, citations, messages);
-      const calls = (Array.isArray(data?.output) ? data.output : []).filter((i) => i?.type === 'web_search_call').length;
+      const calls = data.output.filter((i) => i?.type === 'web_search_call').length;
       const inputTokens = Number(data?.usage?.input_tokens) || 0;
       const outputTokens = Number(data?.usage?.output_tokens) || 0;
       emitTelemetry({
@@ -290,7 +302,7 @@ export function createWebSearch({ apiKey, model, googleSearch = null, pythonSear
         promptTokens: inputTokens, completionTokens: outputTokens,
         totalTokens: inputTokens + outputTokens,
         totalCostUsd: Number.isFinite(Number(data?.usage?.cost)) && data?.usage?.cost != null ? Number(data.usage.cost) : null,
-        responseSummary: { output_items: Array.isArray(data?.output) ? data.output.length : 0, citations_count: citations.length, search_calls: Math.max(1, calls), usage_available: Boolean(data?.usage) }
+        responseSummary: { output_items: data.output.length, citations_count: citations.length, search_calls: Math.max(1, calls), usage_available: Boolean(data?.usage) }
       });
       return {
         text,
