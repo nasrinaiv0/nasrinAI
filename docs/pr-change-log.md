@@ -7,6 +7,12 @@
 - Main advanced during this work to `4ed561a590b3f693ca9b072e1a3a124e99765549`. The candidate was reapplied in an isolated worktree, preserving the upstream changelog and unchanged router/test blobs. Refreshed validation: 26 focused tests passed, 1,341 Node tests passed (0 failures, 1 skipped), 35 Python tests passed, JavaScript syntax, secret scan, dependency audit and diff check passed.
 - Preserve ordinary fallback, authorization, sensitive-data routing, provider eligibility, retry budgets and spend settlement. This is a narrow cancellation repair, not a full chat or frontend rewrite. Independent Claude review required: examine cancellation during spend reservation, provider completion and streaming, error normalization, attempt accounting, and subsequent fallback eligibility; compare frontend findings with PR #738 before implementing UI changes. No dependency, schema, policy, production configuration or release changes. Rollback: revert this PR. Keep draft until exact-head CI and independent review.
 
+## Unified User Dashboard & AI Workforce architecture — 2026-10-30
+
+- Added `docs/architecture/unified-user-dashboard-ai-workforce.md`: target architecture for `dashboard.nasrinai.com`, shared control/execution planes, user workspaces, versioned AI professions, declarative workflow runtime, metadata-driven CRM, Required Attention Center, recruitment workflow guardrails, preview/test/deploy lifecycle, metering/billing, security, implementation phases, and acceptance tests.
+- Updated `docs/CLAUDE_MASTER_PLAN_SUMMARY.md` and `docs/CLAUDE_MASTER_PLAN_INDEX.md` with scope, architecture decisions, status, naming risks, and next audit requirements.
+- Status: documentation only. No application code, database migrations, tests, deployments, or production behavior changed or verified.
+
 ## Frontier Intelligence Phase 2 — 2026-12-05
 
 - Add opt-in shadow policy observer, signed held-out grading, timeout and identity checks, conservative ranking and offline verified Benchmark Lab. Two private local suites measured 80/80 tasks; no provider scores or production changes. Preserve prior PRs and existing policy, council, budget, artifacts and approval flows. Evidence and review gates: docs/frontier-intelligence.md.
