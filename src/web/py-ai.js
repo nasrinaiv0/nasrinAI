@@ -16,6 +16,7 @@ function pythonCaller({ url, secret, fetchImpl, timeoutMs, logger, name }) {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${secret}` },
         body: JSON.stringify(body),
+        redirect: 'error',
         signal: AbortSignal.timeout(timeoutMs)
       });
       if (!res.ok) { logger?.warn(`python ${name} unavailable`, { status: res.status }); return null; }
@@ -59,6 +60,32 @@ export function createPythonCite({ url, secret, fetchImpl = fetch, timeoutMs = 2
     async lookup({ url: pageUrl = '', doi = null } = {}) {
       const out = await call({ url: pageUrl || null, doi: text(doi) ? doi.slice(0, 2000) : null });
       return isCitation(out?.citation) ? out.citation : null;
+    }
+  };
+}
+
+export function createPythonGoogleSearch({ url, secret, fetchImpl = fetch, logger = null }) {
+  return {
+    async search(query, timeoutMs) {
+      try {
+        const response = await fetchImpl(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${secret}` },
+          body: JSON.stringify({ query }),
+          redirect: 'error',
+          signal: AbortSignal.timeout(timeoutMs)
+        });
+        const result = await response.json();
+        if ((response.status === 503 && ['not_configured', 'search_not_configured'].includes(result?.error))
+          || (response.status === 401 && result?.error === 'unauthorized')) return null;
+        if (response.ok && Array.isArray(result?.items) && result.items.every((item) => text(item?.link))) {
+          return result.items;
+        }
+        logger?.warn('python Google search unavailable', { status: response.status });
+      } catch (err) {
+        logger?.warn('python Google search unavailable', { error: String(err?.name || 'Error').slice(0, 60) });
+      }
+      return [];
     }
   };
 }

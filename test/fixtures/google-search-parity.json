@@ -1,0 +1,23 @@
+{
+  "query": "weather & news",
+  "provider": {
+    "items": [
+      {"link": "https://EXAMPLE.com", "title": "  News\t today ", "snippet": "A\u0085B\ufeffC", "displayLink": "example.com", "unused": "discarded"},
+      {"link": "https://example.com/", "title": "Duplicate"},
+      {"link": "javascript:void(0)", "title": "Unsupported scheme"},
+      {"title": "Missing URL"},
+      null,
+      {"link": "https://example.org/article"}
+    ]
+  },
+  "projected": [
+    {"link": "https://EXAMPLE.com", "title": "  News\t today ", "snippet": "A\u0085B\ufeffC", "displayLink": "example.com"},
+    {"link": "https://example.com/", "title": "Duplicate"},
+    {"link": "javascript:void(0)", "title": "Unsupported scheme"},
+    {"link": "https://example.org/article"}
+  ],
+  "expected": [
+    {"url": "https://example.com/", "title": "News today", "snippet": "A\u0085B C", "displayLink": "example.com"},
+    {"url": "https://example.org/article", "title": "", "snippet": "", "displayLink": ""}
+  ]
+}

@@ -70,6 +70,17 @@
 - Verified in a Node 22 Vercel Sandbox: strict browser build, two bootstrap regression tests, intentional stale output rejection, reproducible generated output, and zero npm audit findings. The malformed-storage test reproduced the bug against the old script. Full GitHub CI and preview checks are tracked by the draft PR.
 - **Navigation regression follow-up:** The first CI run caught a test that matched the old JavaScript source text. Verify the generated script in a browser-like JavaScript context so missing, false and string values keep the bar hidden, while a saved boolean true opts in. All eight local theme and navigation tests passed; refreshed PR CI covers the full suite.
 
+## Audit and harden the Python Google search draft — 2026-12-05
+
+- Bring the Google Search draft up to main. Keep the flag disabled by default, give Python and the Node fallback one search deadline, and retry in Node only after an explicit configuration or authentication refusal before Google dispatch. Use the Node normalizer for both transports and share the parity fixture between Node and Python. No database, retention, or public API changes.
+- Node 22 reported 1,395 passes and one skip. The 44 Python AI tests, browser build, generated asset check, JavaScript syntax, secret scan, npm audit, and PostgreSQL 16 migration replay passed. Live Google in Preview remains unverified. Google plans to discontinue Custom Search JSON API on January 1, 2027.
+
+## Python Google Custom Search — 2026-12-05
+
+- Port the Google Custom Search request and response adapter to Python. The private Vercel handler accepts only the normalized query and reads Google credentials from its environment. Node shares link normalization and filtering across both transports.
+- `PY_GOOGLE_SEARCH` defaults to off. Deploy to Preview to exercise the optional Python path, and set the flag to false to restore the Node transport. OpenRouter still supplies primary web search. No schema changes or new storage.
+- Verified locally with `npm test` (1,374 passed, one skipped), the Python AI suite (43 passed), and the browser TypeScript build. Live Google verification requires a configured Preview.
+
 ## Python web services and browser stability — 2026-12-04
 
 - Add opt-in Python page-preview metadata with a JavaScript fallback. Keep the public API and image validation in Node. Keep crawl and citation fallbacks local after a failed Python request.
