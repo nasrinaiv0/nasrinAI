@@ -14,6 +14,7 @@ export function createMemoryStore({ now = () => Date.now() } = {}) {
   const providerCredentials = new Map();
   const keys = new Map();
   const counters = new Map();
+  const actionCheckpoints = new Map();
   const usage = [];
   const reservations = new Map();
   const spendReservations = new Map();
@@ -184,6 +185,28 @@ export function createMemoryStore({ now = () => Date.now() } = {}) {
       return mapConversation(row);
     },
 
+    async claimActionCheckpoint({ id, conversationId, tenantId, ownerType, ownerId, expiresAt, cancel }) {
+      const expires = Date.parse(expiresAt);
+      if (!Number.isFinite(expires) || expires <= now() || expires > now() + 660_000 || typeof cancel !== 'boolean') return 'expired';
+      const c = conversations.get(conversationId);
+      if (!c || c.tenant_id !== tenantId || c.owner_type !== ownerType || c.owner_id !== ownerId
+          || (c.expires_at && Date.parse(c.expires_at) <= now())) return 'not_found';
+      const prior = actionCheckpoints.get(id);
+      if (prior) return prior.conversationId === conversationId && prior.tenantId === tenantId ? prior.state : 'not_found';
+      actionCheckpoints.set(id, { conversationId, tenantId, expiresAt, state: cancel ? 'cancelled' : 'running' });
+      return 'claimed';
+    },
+
+    async finishActionCheckpoint({ id, conversationId, tenantId, ownerType, ownerId, state }) {
+      const a = actionCheckpoints.get(id);
+      const c = conversations.get(conversationId);
+      if (!a || !c || a.conversationId !== conversationId || a.tenantId !== tenantId || a.state !== 'running'
+          || c.tenant_id !== tenantId || c.owner_type !== ownerType || c.owner_id !== ownerId
+          || !['succeeded', 'rejected', 'uncertain'].includes(state)) return false;
+      a.state = state;
+      return true;
+    },
+
     async getConversation(id) {
       const r = conversations.get(id);
       return r ? mapConversation(r) : null;
@@ -219,6 +242,7 @@ export function createMemoryStore({ now = () => Date.now() } = {}) {
 
     async deleteConversation(id) {
       conversations.delete(id);
+      for (const [key, a] of actionCheckpoints) if (a.conversationId === id) actionCheckpoints.delete(key);
       links.chat.delete(id);
       for (const [fid, f] of sentFiles) if (f.conversationId === id) sentFiles.delete(fid);
       for (const [iid, im] of images) if (im.conversationId === id) images.delete(iid);
@@ -256,6 +280,7 @@ export function createMemoryStore({ now = () => Date.now() } = {}) {
     },
 
     async purgeExpired() {
+      for (const [key, a] of actionCheckpoints) if (Date.parse(a.expiresAt) < now() - 86_400_000) actionCheckpoints.delete(key);
       for (const c of [...conversations.values()]) {
         if (c.expires_at && Date.parse(c.expires_at) < now()) await this.deleteConversation(c.id);
       }
@@ -485,6 +510,7 @@ export function createMemoryStore({ now = () => Date.now() } = {}) {
       for (const [id, c] of conversations) {
         if (c.tenant_id === tenantId && c.owner_type === ownerType && c.owner_id === ownerId) {
           conversations.delete(id);
+          for (const [key, a] of actionCheckpoints) if (a.conversationId === id) actionCheckpoints.delete(key);
           links.chat.delete(id);
           for (let i = messages.length - 1; i >= 0; i--) if (messages[i].conversation_id === id) messages.splice(i, 1);
         }

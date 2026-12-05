@@ -153,7 +153,7 @@ export function createGoogleReadWriteTools({ google, config, fetchImpl = (...arg
         const sent = await api('gmail/v1/users/me/messages/send', access, { method: 'POST', body: { raw: b64url(lines.join('\r\n')) } });
         if (!sent?.id) throw new HttpError(502, 'gmail_send_unconfirmed', 'Google did not confirm the email was sent.');
         logger?.info('google gmail send confirmed', { message_id_present: true, has_cc: ccList.length > 0 });
-        return { source: 'Connected Gmail', sent: true, message_id: String(sent.id), thread_id: String(sent.threadId || ''), to, subject };
+        return { ok: true, source: 'Connected Gmail', sent: true, message_id: String(sent.id), thread_id: String(sent.threadId || ''), to, subject };
       }
     },
     {
@@ -170,7 +170,7 @@ export function createGoogleReadWriteTools({ google, config, fetchImpl = (...arg
         const data = await api('gmail/v1/users/me/messages/' + encodeURIComponent(args.message_id) + '/modify', access, {
           method: 'POST', body: args.unread ? { addLabelIds: ['UNREAD'] } : { removeLabelIds: ['UNREAD'] }
         });
-        return { source: 'Connected Gmail', updated: true, message_id: String(data?.id || args.message_id), unread: Boolean(args.unread) };
+        return { ok: true, source: 'Connected Gmail', updated: true, message_id: String(data?.id || args.message_id), unread: Boolean(args.unread) };
       }
     },
     {
@@ -208,7 +208,7 @@ export function createGoogleReadWriteTools({ google, config, fetchImpl = (...arg
         const access = await token(ctx, 'calendar', [CALENDAR_WRITE]);
         const data = await api('calendar/v3/calendars/primary/events/' + encodeURIComponent(eventId), access, { method: 'PATCH', body: patch });
         if (!data?.id) throw new HttpError(502, 'calendar_update_unconfirmed', 'Google did not confirm the event update.');
-        return { source: 'Connected Google Calendar', updated: true, event: { id: String(data.id), summary: clean(data.summary, 200), start: data.start?.dateTime || data.start?.date || null, end: data.end?.dateTime || data.end?.date || null, htmlLink: data.htmlLink || null } };
+        return { ok: true, source: 'Connected Google Calendar', updated: true, event: { id: String(data.id), summary: clean(data.summary, 200), start: data.start?.dateTime || data.start?.date || null, end: data.end?.dateTime || data.end?.date || null, htmlLink: data.htmlLink || null } };
       }
     },
     {
@@ -222,7 +222,7 @@ export function createGoogleReadWriteTools({ google, config, fetchImpl = (...arg
         const access = await token(ctx, 'calendar', [CALENDAR_WRITE]);
         await api('calendar/v3/calendars/primary/events/' + encodeURIComponent(eventId), access, { method: 'DELETE' });
         logger?.info('google calendar delete confirmed', { event_id_present: true });
-        return { source: 'Connected Google Calendar', deleted: true, event_id: eventId };
+        return { ok: true, source: 'Connected Google Calendar', deleted: true, event_id: eventId };
       }
     }
   ];

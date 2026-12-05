@@ -299,6 +299,24 @@ export function createSupabaseStore({ url, serviceKey, fetchImpl = fetch, timeou
       return mapConversation(rows[0]);
     },
 
+    async claimActionCheckpoint({ id, conversationId, tenantId, ownerType, ownerId, expiresAt, cancel }) {
+      assertOwner(ownerType, ownerId);
+      const result = await request('POST', 'rpc/claim_action_checkpoint', {
+        body: { p_id: id, p_conversation: conversationId, p_tenant: tenantId, p_owner_type: ownerType, p_owner_id: ownerId, p_expires_at: expiresAt, p_cancel: cancel }
+      });
+      if (!['claimed', 'running', 'cancelled', 'succeeded', 'rejected', 'uncertain', 'expired', 'not_found'].includes(result)) throw new UpstreamError('invalid action checkpoint response');
+      return result;
+    },
+
+    async finishActionCheckpoint({ id, conversationId, tenantId, ownerType, ownerId, state }) {
+      assertOwner(ownerType, ownerId);
+      const result = await request('POST', 'rpc/finish_action_checkpoint', {
+        body: { p_id: id, p_conversation: conversationId, p_tenant: tenantId, p_owner_type: ownerType, p_owner_id: ownerId, p_state: state }
+      });
+      if (typeof result !== 'boolean') throw new UpstreamError('invalid action checkpoint completion');
+      return result;
+    },
+
     async getConversation(id) {
       if (!UUID.test(String(id))) return null;
       const rows = await request('GET', `conversations?id=eq.${id}&select=${CONVERSATION_COLUMNS}&limit=1`);
