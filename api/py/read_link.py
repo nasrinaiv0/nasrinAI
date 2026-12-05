@@ -8,9 +8,10 @@ POST {"op": "preview", "url": "..."}
 """
 import os
 import sys
+from http.server import BaseHTTPRequestHandler
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-from nasrinai_ai.endpoint import bounded_int, gate, make_handler  # noqa: E402
+from nasrinai_ai.endpoint import bounded_int, gate, serve  # noqa: E402
 from nasrinai_ai.web.page_preview import preview_image_urls  # noqa: E402
 from nasrinai_ai.web.read_link import crawl_site, read_link  # noqa: E402
 
@@ -39,4 +40,11 @@ def handle(method, headers, body, env=os.environ):
     return 200, result
 
 
-handler = make_handler(lambda method, headers, body: handle(method, headers, body))  # the name Vercel looks for
+class handler(BaseHTTPRequestHandler):  # noqa: N801  Vercel deploys only this exact top-level class
+    def do_POST(self):  # noqa: N802
+        serve(self, handle)
+
+    do_GET = do_POST
+
+    def log_message(self, *_args):  # no request URLs or bodies in logs
+        pass
