@@ -15,6 +15,7 @@ test('Video Studio keeps creation, timeline, and export visible in one workspace
   assert.match(js, /target\.scrollIntoView\(\{behavior:'smooth',block:'start'\}\)/);
   assert.match(css, /body\.editor-mode #editPanel\{display:grid;grid-template-columns:minmax\(180px,230px\) minmax\(0,1fr\) minmax\(190px,240px\)/);
   assert.match(css, /@media\(max-width:760px\)/);
+  assert.doesNotMatch(css, /body\.editor-mode[^{}\n]*(?:#createPanel|#exportPanel|\.tabs)[^{}\n]*\{[^}]*display:\s*none\s*!important/);
 });
 
 test('unified workspace does not claim full CapCut parity or guaranteed MP4 from browser renderer', async () => {

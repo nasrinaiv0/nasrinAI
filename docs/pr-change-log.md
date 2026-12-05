@@ -142,6 +142,36 @@
 - Reproduced the original fixed widths and short-viewport overflow in real Chromium. After settling animations, baseline settings/plans extended below 1280x640 and 844x390; candidate passed 56 geometry checks across 7 viewports and 8 dialog types. Browser layout fixture blocks app.js to isolate HTML/CSS from asynchronous state; not a full interaction or live authentication test. Captured and inspected three settled sign-in screenshots (resized JPEG copies for evidence). No real accounts, data or external AI calls.
 - Rechecked against the TypeScript runtime baseline in Chromium and Playwright WebKit. The layout fixture isolates the shipped HTML and CSS. Signed-in dialog behavior and native Safari were outside this fixture. The QA script now has a canonical TypeScript source and retains its existing runner path.
 
+## Video Studio continuity bible — 2026-10-30
+
+- Extended the Director & Shot Planner with editable character, location, important-prop, and continuity-rule notes.
+- Applying continuity appends the current bible to every shot prompt; shot plan generation applies existing notes automatically.
+- Continuity notes are saved in feature-scoped localStorage and included in the detailed adoption document. These are textual prompt references, not generated reference imagery or automated visual continuity checks.
+- Added regression markers for the new controls. Latest CI rerun pending.
+
+## Video Studio Director workflow implementation — 2026-10-30
+
+- Added `public/video-studio-director.js`, loaded from `public/video-studio.html`, with a responsive Director & Shot Planner for short drama, music video, product ad, and social-short outlines.
+- Shot prompts are editable; users can remove shots, populate the existing video prompt field, save/reuse/delete local prompt-library entries, and export a versioned JSON shot plan. Plan export is not video rendering and does not automatically call a paid generator.
+- Uses feature-scoped localStorage keys and bounds for user-entered text; validates restored prompt-library shape and does not store provider credentials or auth tokens.
+- Added `test/video-studio-director.test.js` and detailed status/limitations in `docs/video-studio-drama-studio-feature-adoption.md`.
+- Validation: JavaScript parser check passed in the implementation session. CI, full test suite, and browser/mobile runtime behavior are still pending. This is the first workflow slice, not completion of the entire Drama Studio-inspired backlog.
+
+## Video Studio Drama Studio-inspired feature adoption plan — 2026-10-30
+
+- Added `docs/video-studio-drama-studio-feature-adoption.md`, a planning-only, prioritized and test-gated backlog for timeline editing, Director/creator workflows, prompt and workflow libraries, asset provenance, and production-safe export.
+- The plan explicitly records that arbitrary multi-clip visual composition is not yet proven in the server render path; do not advertise full-timeline MP4 export until implemented and verified.
+- Security acceptance criteria require project/tenant isolation, private storage, short-lived signed URLs, server-side media validation, existing auth/entitlement/quota/spend controls, and tests proving unrelated project/chat context and secrets are excluded.
+- Licensing note: the reference repository identifies as GPL-3.0-only. Adopt product concepts only; do not copy code, assets, branding, artwork, or workflows without an explicit licensing review.
+- No application code, tests, schema, migration, dependency, or runtime behavior changed in this PR. Initial Documentation Gate failed because this changelog entry was missing; the gate must be rerun on the resulting head.
+
+## Director styling and continuity release fixes — 2026-12-05
+
+- Load Director CSS as a same-origin stylesheet under the existing content security policy. Use CSS for responsive fields and respect reduced motion when moving to the generator.
+- Restore the local Director plan title and keep all continuity categories represented in bounded prompts. Include the full notes in the JSON export and preserve the original shot text when notes are cleared.
+- Restore visibility of Create, Timeline, and Export through the existing unified Studio navigation.
+- Maintain the Director browser module and its regression test in TypeScript. Chromium passed the normal workflow at 390px, 768px, and 1440px, including stylesheet CSP, keyboard action, reload persistence, a capped generator prompt, and full JSON export.
+
 ## UI fixes: welcome screen, desktop header, consent dialog — 2026-12-04
 
 - Owner report (photo of nasrinai.com on a laptop): the message box covered "Hi, I'm Nasrin." Reproduced locally at 1280×640: the desktop composer was lifted a fixed 150px while the chat only reserved room for the composer itself.
