@@ -1,3 +1,7 @@
+## Frontier final trust acceptance — 2026-12-05
+
+- PR #764 parent e91c13a: fixed local evaluator chroot/PID/network isolation, explicit signer revocation and offline signed spend observation validation. Added owner authorization design and real local Auth/PostgREST acceptance harness. Eight isolation probes, PostgreSQL suite and six responsive checks passed. Paid execution remains hard-disabled; account-specific spend and live signing remain gated. See docs/frontier-intelligence.md. No production changes.
+
 ## Frontier trust boundary hardening — 2026-12-05
 
 - PR #764 parent 943c7dfa: close provider execution/admission pending isolation and spending ceilings; add atomic claim RPC, retention, historical key verification, local network namespace runner and duplicate-import reset. Draft migrations 087/088. Full scratch database suite, 32-way replay and six authenticated Chromium checks plus rechecks passed. No production changes. See docs/frontier-intelligence.md for limitations and gates.

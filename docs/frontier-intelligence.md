@@ -159,3 +159,55 @@ All six rechecks passed. Python 38/38, TypeScript browser build, secret scan
 and diff check passed. Independent Claude review remains required: privileges,
 revocation, replay binding, retention schedule, isolation, provider hard gate,
 cost attestation and responsive frontend.
+
+## Final trust acceptance — 2026-12-05
+
+Frozen parent e91c13a0783f09fabbe0d56115625987c90bb73b (PR #764).
+No production changes, paid evaluation, provider configuration changes or merge.
+
+The network-only runner exposed host /etc/passwd and /proc/1/status. The
+fixed local evaluator stages allowlisted source, Node/runtime libraries and
+private manifest in a fresh root; Linux user, mount, PID, network, IPC and UTS
+namespaces, read-only root/input, writable output, chroot, dropped capability
+bounding set, no-new-privileges, cleared env, file-size and heap caps and
+deadline. No shell or host process table. Unsupported namespace setup fails
+closed; eight actual probes passed. This is a fixed trusted evaluator, not
+a general hostile-code VM or network-enabled provider worker. Committed
+evaluator files must match recorded revision. Private outputs stay outside git.
+Test: bash scripts/eval/verify-frontier-isolation.sh.
+
+Signer revocation: FRONTIER_EVIDENCE_REVOKED_FINGERPRINTS accepts explicit
+lowercase SHA256 SPKI fingerprints. Active revoked key disables admission
+and reads; revoked historical keys no longer verify records. Invalid list
+fails closed. Existing 90-day admission/read, restricted purge and claim
+tombstones preserved. Operator must distribute revocations across instances
+and separately authorize physical purge scheduling. PostgreSQL 18.6 full
+scratch migrations twice, retention, privilege, token concurrency and
+32-way replay (1 accepted, 31 rejected) passed.
+
+Independent signed spend observation verifier rejects wrong approval,
+scope, stale data, duplicate provider, soft alerts, unknown overshoot bound,
+non-dedicated scopes, insufficient headroom or aggregate ceiling above
+authorization. Distinct approval and attestor keys. Synthetic tests only.
+A signature attests the observer, not vendor truth.
+OpenAI: https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform
+Hard enforcement must be explicitly enabled; tracked spend can overshoot.
+Anthropic: https://platform.claude.com/docs/en/manage-claude/workspaces
+No account-specific ceiling or bounded overshoot verified. Keep provider
+execution and evidence admission closed.
+
+Real isolated Auth/PostgREST: GoTrue v2.199.0 source commit
+0725a1d90cd9fbbb2a26f3baf18afd400a436f66 built with Go 1.27.4 locked
+modules; 78 Auth migrations passed. PostgREST 16.7 official Linux archive
+SHA256 c1c292f547fba55bf42f1328124d317f56116242382375ed069eee0d9216805e.
+Dedicated scratch PostgreSQL 18.6, random local credentials, no hosted
+project connections. Auth role database search_path auth,public,extensions;
+REST authenticator noinherit, member of anon/authenticated/service_role.
+App migrations applied on real Auth schema. Opt-in
+scripts/eval/frontier-auth-browser-acceptance.mjs uses real Auth verifier
+and REST store, loopback prefix translation (no mocked responses), actual
+signup JWTs, owner session, non-owner/direct role denial, wrong-owner and
+cross-origin rejection, persistent signed local evidence and duplicate
+rejection. Six Chromium mobile/tablet/desktop light/dark checks passed,
+keyboard provenance, no horizontal overflow or page errors; contact sheet
+inspected. Local services only, not production hosted acceptance.

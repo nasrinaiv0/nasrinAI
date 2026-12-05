@@ -79,3 +79,17 @@ test('attested claim verifies signed approval before calling atomic RPC',async()
  assert.equal(await db.claimAttested({envelope,owner,tenantId:'tenant',suite,revision}),false);
  assert.equal(calls,2);
 });
+
+test('revoked active and historical signer fingerprints fail closed',async()=>{
+ const {createHash}=await import('node:crypto');
+ const revoked=createHash('sha256').update(publicKey.export({format:'der',type:'spki'})).digest('hex');
+ const e=await bundle();
+ const row={owner_id:owner,bundle_id:'a'.repeat(32),evidence_json:JSON.stringify(e)};
+ const store={request:async(method)=>{if(method==='GET')return [row];assert.fail('revoked signer reached write');}};
+ const active=evidence.createOwnerFrontierStore({store,publicKey,revokedFingerprints:[revoked],now:()=>now});
+ assert.equal(await active.save(owner,e),'not_configured');
+ assert.equal((await active.list(owner)).runs.length,0);
+ const next=generateKeyPairSync('ed25519');
+ const history=evidence.createOwnerFrontierStore({store,publicKey:next.publicKey,previousPublicKeys:[publicKey],revokedFingerprints:[revoked],now:()=>now});
+ assert.equal((await history.list(owner)).runs.length,0);
+});

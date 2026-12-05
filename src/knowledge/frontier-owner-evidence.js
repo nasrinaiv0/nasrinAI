@@ -70,10 +70,13 @@ export function summarizeOwnerEvidence(bundles){
   return runs.reverse();
 }
 
-export function createOwnerFrontierStore({store,publicKey,previousPublicKeys=[],now=Date.now}){
+export function createOwnerFrontierStore({store,publicKey,previousPublicKeys=[],revokedFingerprints=[],now=Date.now}){
   const previous=Array.isArray(previousPublicKeys)?previousPublicKeys.slice(0,4).map(evidencePublicKey).filter(Boolean):[];
-  const keys=[publicKey,...previous].filter(k=>k?.asymmetricKeyType==='ed25519');
-  const configured=typeof store?.request==='function'&&publicKey?.asymmetricKeyType==='ed25519';
+  const revocationsValid=Array.isArray(revokedFingerprints)&&revokedFingerprints.length<=128&&revokedFingerprints.every(v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v));
+  const revoked=new Set(revocationsValid?revokedFingerprints:[]);
+  const trusted=k=>k?.asymmetricKeyType==='ed25519'&&!revoked.has(fingerprint(k));
+  const keys=[publicKey,...previous].filter(trusted);
+  const configured=revocationsValid&&typeof store?.request==='function'&&trusted(publicKey);
   const select='owner_id,bundle_id,evidence_json';
   return {
     configured,
