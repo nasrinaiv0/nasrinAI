@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './http/app.js';
 import { useRemoteReader } from './web/read-link.js';
-import { createPythonCite, createPythonReader } from './web/py-ai.js';
+import { createPythonCite, createPythonGoogleSearch, createPythonReader } from './web/py-ai.js';
 import { createOwnerConsole } from './owner-console.js';
 import { createStatic } from './http/static.js';
 import { createGateway } from './gateway/index.js';
@@ -178,7 +178,11 @@ export function buildApp({ config, logger }) {
     ? createPolicy({ config: effective, provider, budget: reasoningBudget, logger })
     : null;
   const googleWebSearch = config.web.googleApiKey && config.web.googleEngineId
-    ? createGoogleWebSearch({ apiKey: config.web.googleApiKey, engineId: config.web.googleEngineId })
+    ? createGoogleWebSearch({
+      apiKey: config.web.googleApiKey,
+      engineId: config.web.googleEngineId,
+      remote: config.web.pythonGoogleSearch ? createPythonGoogleSearch({ ...config.web.pythonGoogleSearch, logger }) : null
+    })
     : null;
   if (googleWebSearch?.available) logger.info('Google web search adapter ready');
   const openRouterSearchEnabled = Boolean(config.web.searchModel && config.ai.openrouterApiKey);

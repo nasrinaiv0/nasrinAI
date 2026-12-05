@@ -6,7 +6,7 @@ version as the fallback until the Python version is verified live.
 | Phase | Area | Status |
 |---|---|---|
 | 1 | Link reader + same-site crawl (`nasrinai_ai/web/read_link.py`, `api/py/read_link.py`) | Merged (#735). Off by default (`PY_LINK_READER`) |
-| 2 | Web search, citations, page previews (`src/web/*`) | 2a citations merged (#737). 2b preview metadata implemented behind `PY_PAGE_PREVIEWS`. Web search pending. |
+| 2 | Web search, citations, page previews (`src/web/*`) | 2a citations merged (#737). 2b preview metadata implemented behind `PY_PAGE_PREVIEWS`. 2c Google Custom Search implemented behind `PY_GOOGLE_SEARCH`. OpenRouter search migration pending. |
 | 3 | RAG: knowledge retrieval, embeddings, semantic cache (`src/knowledge`, `src/ai/embeddings.js`, `src/semanticCache.js`) | Planned |
 | 4 | Agents and tools: tool engine, MCP client, research agent (`src/tools`, `src/mcp`, `src/research*.js`) | Planned |
 | 5 | Model routing and orchestration: classify, policy, router, professional AI, planning council (`src/ai/*`) | Planned; needs the shared spend ledger from Python |
@@ -65,6 +65,23 @@ version as the fallback until the Python version is verified live.
 The internal link reader accepts `{"op":"preview","url":"…"}` and returns the final source URL and up to three candidate image URLs. Node keeps the public API, the preview cache, and image fetching and validation. If the Python response is unavailable or invalid, Node reads the page directly. Crawl and citation fallbacks also stay in JavaScript after a failed Python request.
 
 For a Vercel preview, configure that environment's `PY_AI_URL` and sensitive `PY_AI_SECRET`, then set `PY_PAGE_PREVIEWS=true`. Check an article with a preview image and verify that previewing still works when Python is unavailable. The flag defaults to off independently of the reader and citation flags. Set it to `false` to roll back the preview metadata change.
+
+## Phase 2c · Google Custom Search
+
+With `PY_GOOGLE_SEARCH=true`, Node sends the normalized search query to the authenticated `/api/py/google_search` function.
+The Python standard-library adapter uses the existing Google API key and engine ID from its environment, requests up to ten
+results with SafeSearch active, and bounds the provider response before returning candidate links and snippets. Node applies
+the same URL validation and deduplication to both runtimes. The primary OpenRouter search, stream handling, and usage accounting
+stay in Node.
+
+A missing or invalid Python response uses the existing JavaScript adapter. An empty result, including an error returned by the
+Google API to Python, completes the Google lookup without a second provider call. If the internal connection fails after Python
+has already sent the search, the fallback may consume another Google request. The internal handler sends no credentials in its
+response and logs neither queries nor provider URLs. It adds no storage.
+
+In a Vercel Preview environment, set `PY_AI_URL` and the sensitive `PY_AI_SECRET` as above, keep `WEB_GOOGLE_API_KEY`
+and `WEB_GOOGLE_CX` configured, and set `PY_GOOGLE_SEARCH=true`. Redeploy Preview and test a real Google result with
+OpenRouter search off in that environment. Use `PY_GOOGLE_SEARCH=false` and redeploy to return to the JavaScript adapter.
 
 ## Browser TypeScript
 
