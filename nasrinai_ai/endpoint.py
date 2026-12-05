@@ -42,30 +42,23 @@ def gate(method: str, headers: Mapping, body: bytes, env: Mapping = os.environ, 
     return None, data
 
 
-def make_handler(handle: Callable, max_body: int = MAX_BODY):
-    """The BaseHTTPRequestHandler class Vercel runs, around a testable handle(method, headers, body)."""
+def serve(request: BaseHTTPRequestHandler, handle: Callable, max_body: int = MAX_BODY) -> None:
+    """Answer one request on a function's `handler` class with handle(method, headers, body).
 
-    class Handler(BaseHTTPRequestHandler):
-        def _run(self):
-            length = bounded_int(self.headers.get('content-length'), 0, 0, max_body + 1)
-            body = self.rfile.read(length) if length else b''
-            try:
-                status, payload = handle(self.command, {k.lower(): v for k, v in self.headers.items()}, body)
-            except Exception:  # noqa: BLE001  never leak a trace; the Node caller falls back to JavaScript
-                status, payload = 500, {'error': 'internal'}
-            out = json.dumps(payload).encode()
-            self.send_response(status)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Cache-Control', 'no-store')
-            self.send_header('X-Content-Type-Options', 'nosniff')
-            self.send_header('Content-Length', str(len(out)))
-            self.end_headers()
-            self.wfile.write(out)
-
-        do_POST = _run
-        do_GET = _run
-
-        def log_message(self, *_args):  # no request URLs or bodies in logs
-            pass
-
-    return Handler
+    Vercel only deploys a Python function whose file defines `class handler(BaseHTTPRequestHandler)` at the
+    top level (or `app`/`def handler`), so each api/py file keeps that class and delegates here.
+    """
+    length = bounded_int(request.headers.get('content-length'), 0, 0, max_body + 1)
+    body = request.rfile.read(length) if length else b''
+    try:
+        status, payload = handle(request.command, {k.lower(): v for k, v in request.headers.items()}, body)
+    except Exception:  # noqa: BLE001  never leak a trace; the Node caller falls back to JavaScript
+        status, payload = 500, {'error': 'internal'}
+    out = json.dumps(payload).encode()
+    request.send_response(status)
+    request.send_header('Content-Type', 'application/json; charset=utf-8')
+    request.send_header('Cache-Control', 'no-store')
+    request.send_header('X-Content-Type-Options', 'nosniff')
+    request.send_header('Content-Length', str(len(out)))
+    request.end_headers()
+    request.wfile.write(out)
