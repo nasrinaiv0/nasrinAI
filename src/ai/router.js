@@ -46,6 +46,7 @@ export function createRouter({ providers, config, logger, now = () => Date.now()
   }
 
   async function call(key, spec, req, fallback, attempts = []) {
+    if (req.signal?.aborted) throw Object.assign(new ProviderError('stopped', 'stopped by the person'), { providerNotCalled: attempts.length === 0 });
     const p = providers[key];
     attempts.push({ provider: key, model: spec.model, effort: spec.effort });
     const external = caps(p).dataLeavesServer;
@@ -77,6 +78,7 @@ export function createRouter({ providers, config, logger, now = () => Date.now()
       // An adapter bug or malformed response (not a ProviderError) must not end the
       // whole request: treat it as this provider being unavailable so failover runs.
       // The person pressing Stop is never retried.
+      if (req.signal?.aborted && err instanceof ProviderError) err.kind = 'stopped';
       if (!(err instanceof ProviderError) && !req.signal?.aborted && !(err && err.providerNotCalled)) {
         logger.warn('provider adapter error treated as unavailable', { provider: key, model: spec.model, error: String(err?.message || err).slice(0, 160) });
         err = new ProviderError('unavailable', 'the provider returned something unusable');
