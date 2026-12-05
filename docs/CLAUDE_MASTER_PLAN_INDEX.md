@@ -221,3 +221,12 @@ The feature belongs inside **NCC = Nasrin Client Connect**, not NasrinAI Connect
 - **Implementation phases:** Phase 0 repository/schema/security/event-flow audit; Phase 1 secure workbook/grid foundation; Phase 2 spreadsheet workflows and safe import/export; Phase 3 event capture and recovery; Phase 4 authorized AI tools/reports; Phase 5 production verification.
 - **Current status (2026-10-31):** requirements documented in PR #726; existing route/schema audit, runtime implementation, migrations, feature-specific tests, deployment, and production behavior are **not verified by this documentation change**. Do not treat this as shipped.
 - **Continuity:** update the detailed specification, this index, the running progress summary, and docs/pr-change-log.md at each meaningful implementation milestone with exact evidence and explicit status labels.
+
+
+## Unified User Dashboard & AI Workforce (added 2026-10-30)
+
+- Target architecture/specification: [Unified User Dashboard & AI Workforce](architecture/unified-user-dashboard-ai-workforce.md).
+- Status: **documented target architecture; implementation status not verified by this doc-only change**.
+- Scope includes user-facing product workspaces, shared configuration, projects, custom versioned AI professions, declarative workflow automation, spreadsheet-style CRM, Required Attention, preview/testing/deployment, usage/billing, and security.
+- Key architecture rule: audit/reuse existing auth, Node.js/Vercel services, Supabase schema, orchestrator, product routes, and metering before creating new infrastructure. Do not duplicate foundational services or claim planned features exist.
+- Before implementation: reconcile product naming (NasrinAI Connect vs Nasrin Client Connect/NCC), inspect open PRs and current contracts, map existing tables/routes, define acceptance tests, and use a feature branch/PR. No production changes authorized by this document.

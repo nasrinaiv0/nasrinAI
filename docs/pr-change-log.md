@@ -3,6 +3,21 @@
 - Add an opt-in Python embedding service. Preserve redaction, quota errors, vector dimensions and order, and tenant/database boundaries.
 - Keep large batches and custom models in Node. Permit retries only after explicit pre-dispatch refusals. Roll back with `PY_EMBEDDINGS=false`.
 - Focused Node and Python tests passed. Live provider validation requires a configured Preview.
+- Merge current main and preserve concurrent benchmark and dashboard changelog entries.
+
+## Unified User Dashboard & AI Workforce architecture — 2026-10-30
+
+- Added `docs/architecture/unified-user-dashboard-ai-workforce.md`: target architecture for `dashboard.nasrinai.com`, shared control/execution planes, user workspaces, versioned AI professions, declarative workflow runtime, metadata-driven CRM, Required Attention Center, recruitment workflow guardrails, preview/test/deploy lifecycle, metering/billing, security, implementation phases, and acceptance tests.
+- Updated `docs/CLAUDE_MASTER_PLAN_SUMMARY.md` and `docs/CLAUDE_MASTER_PLAN_INDEX.md` with scope, architecture decisions, status, naming risks, and next audit requirements.
+- Status: documentation only. No application code, database migrations, tests, deployments, or production behavior changed or verified.
+
+## Frontier Intelligence Phase 2 — 2026-12-05
+
+- Add opt-in shadow policy observer, signed held-out grading, timeout and identity checks, conservative ranking and offline verified Benchmark Lab. Two private local suites measured 80/80 tasks; no provider scores or production changes. Preserve prior PRs and existing policy, council, budget, artifacts and approval flows. Evidence and review gates: docs/frontier-intelligence.md.
+
+## Frontier benchmark integrity foundation — 2026-12-05
+
+- Extend existing benchmark with an unmeasured 14-area catalog and offline CLI. Reject malformed, inconsistent, duplicate and empty evidence without publishing invalid scores or deltas. Record baseline and review gates in docs/frontier-intelligence.md. No routing, UI, dependency, legal or database changes.
 
 ## Python web services and browser stability — 2026-12-04
 
