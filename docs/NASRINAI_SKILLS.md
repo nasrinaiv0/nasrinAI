@@ -8,6 +8,15 @@ This document defines a common vocabulary for NasrinAI's professional skills so 
 
 ## Skill groups
 
+### NasrinAI Coding Workflows
+
+- Frontier website
+- Frontier code
+- Frontier debug
+- Frontier review
+- Frontier test
+- Frontier migration
+
 ### Core AI Intelligence
 
 - Natural language understanding

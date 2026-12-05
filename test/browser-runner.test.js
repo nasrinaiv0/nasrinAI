@@ -102,7 +102,7 @@ test('without a prepared browser snapshot it refuses at once and runs nothing', 
 
 test('browser uses the edited workspace ref and patch before rendering a tablet route', async () => {
   const { runner, events } = setup({
-    workspaceFor: async () => ({ ref: 'feature/design', files: [{ path: 'public/styles.css', content: 'body{margin:0}' }] }),
+    workspaceSnapshot: async () => ({ ref: 'feature/design', files: [{ path: 'public/styles.css', content: 'body{margin:0}' }] }),
     downloadArchive: async (_token, _repo, ref) => { assert.equal(ref, 'feature/design'); return tinyArchive(); }
   });
   const result = await runner.run({ ...input, patch, path: '/settings', viewport: 'tablet', theme: 'dark', reduced_motion: true, record_video: false }, user);
@@ -122,7 +122,7 @@ test('browser uses the edited workspace ref and patch before rendering a tablet 
 
 test('browser runner never renders an unauthorized path, wrong ref, or failed patch', async () => {
   const { runner, events } = setup({
-    workspaceFor: async () => ({ ref: 'feature/design', files: [{ path: 'style.css', content: 'body{}' }] })
+    workspaceSnapshot: async () => ({ ref: 'feature/design', files: [{ path: 'style.css', content: 'body{}' }] })
   }, { patchFails: true });
   for (const path of ['//outside.example', '/..', '/%2Foutside.example', '/\\outside.example']) {
     assert.equal((await runner.run({ ...input, path }, user)).error, 'invalid_arguments');
@@ -151,6 +151,23 @@ test('renders, tests, records and screenshots; saves both for the person in this
   assert.ok(events.some((e) => e[0] === 'browser' && e[1][0] === 'record' && e[1][1] === 'start'));
   assert.ok(events.some((e) => e[0] === 'network' && e[1].length === 0), 'network closed before tests');
   assert.ok(events.some((e) => e[0] === 'stop-app') && events.some((e) => e[0] === 'stop-browser'));
+});
+
+test('browser verification renders the edited workspace on its own ref', async () => {
+  const { runner, events } = setup({
+    workspaceSnapshot: async () => ({ ref: 'work-ref', files: [{ path: 'app/page.tsx', content: 'export default function Page() {}' }] }),
+    downloadArchive: async (_token, _repo, ref) => {
+      assert.equal(ref, 'work-ref');
+      return tinyArchive();
+    }
+  });
+  const result = await runner.run(input, user);
+  assert.equal(result.ok, true);
+  assert.equal(result.workspace_files, 1);
+  const overlay = events.findIndex(e => e[0] === 'write' && e[1].endsWith('/app/page.tsx'));
+  const tests = events.findIndex(e => e[0] === 'app-run' && e[1] === 'npm');
+  assert.ok(overlay >= 0 && overlay < tests);
+  assert.equal((await runner.run({ ...input, ref: 'other-ref' }, user)).error, 'workspace_ref_mismatch');
 });
 
 test('a recording that cannot be made is skipped; the screenshot still comes', async () => {

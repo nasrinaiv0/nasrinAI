@@ -1,12 +1,32 @@
-## Sync Frontier frontend coding with the merged theme loader — 2026-12-05
+## TypeScript runtime source baseline — 2026-12-05
 
-- Integrate the tested browser theme bootstrap from #736. The Frontier runner and reference benchmark changes are unchanged. The generated browser asset check includes the theme loader.
+- Make TypeScript the editable source for executable Node, browser, script, and test files. Preserve existing runtime and deployment paths as generated artifacts. Generate the existing strict browser assets separately. Gate tests on source parity and keep generated tests as the only test entry points.
+- Includes pinned development-only Node declarations. Preserve the current application and deployment contracts.
 
-## Frontier frontend coding and browser acceptance — 2026-12-05
+## Add first-party coding workflows and full-stack verification — 2026-12-05
 
-- Guide Code toward clear visual hierarchy, reusable CSS, useful states, keyboard and touch accessibility, responsive layouts, and reduced-motion alternatives. Include frontend acceptance in the existing coding pipeline's test-design stage.
-- Render current coding-workspace files and an optional unified diff before isolated tests. Reject a mismatched workspace ref and stop on a rejected patch. Add tablet, same-origin preview paths, theme and reduced-motion emulation, and explicit browser layout evidence. Existing sandbox network boundaries and repository permissions still apply.
-- The public Chromium fixture passed all 84 checks across 12 profiles. The negative controls exposed deliberate overflow, missing keyboard focus, and unwanted reduced-motion animation. Focused coding and browser-runner regressions passed. Live hosted browser runs and provider-generated frontend scores remain unverified. No database, dependency, or routing policy changes.
+- Added six NasrinAI coding workflows for websites, implementation, debugging, review, tests and migrations. The composer exposes slash commands, and Code selects a matching workflow for recognizable requests and continuations. The website workflow connects persistence, API routes and responsive UI in testable steps.
+- Reuse the existing authorized workspace, sandbox, model policy and budgets. A coding workflow that edits files and stops early gets one verification reminder. Sandbox command and browser checks resolve the workspace ref, and browser previews include the actual edited files.
+- Optional signed, comparable provider evidence can reorder the first choice among eligible paid coding routes. Live OpenRouter capabilities still determine tool compatibility. No live provider scores are bundled. The environment setting is optional, and no database changes are required.
+- The Node suite passed 1,397 tests with one skipped integration test. The browser build, secret scan and diff check passed. Regression tests cover premature model completion, stale refs, preview overlays and benchmark evidence integrity.
+
+## Frontier frontend coding and browser verification — 2026-12-05
+
+- Guide the website workflow through responsive layouts, accessible interaction, complete UI states and transitions that respect reduced motion. Use the current workspace snapshot when running a preview and report whether its requested viewport and media preferences were observed.
+- Add tablet mode, route selection, light and dark preferences, and reduced motion to the browser tool. Apply an optional validated unified diff in the isolated app sandbox before testing. Return layout measurements alongside accessibility and screenshot evidence.
+- Add a Python reference benchmark for phone, tablet and desktop across both color schemes and motion settings. It checks keyboard interaction, focus, overflow, contrast, touch targets and motion, and includes a deliberately regressed fixture.
+
+## Discover the OpenRouter free chat pool for Quick Free — 2026-12-05
+
+- Quick Free and guest chat can route to newly listed OpenRouter `:free` models that support the request. The live catalog verifies additional IDs and leaves out models that cannot accept text chat, attachments, or tools as required. The built-in candidates remain available when discovery fails.
+- All OpenRouter attempts continue to require no-training routing. Existing request limits, paid-tier rules, and GPT-6 Luna and direct-provider fallback behavior remain in effect.
+- The routing regression exercises two newly listed free models and verifies that both requests deny training when the first returns a data-policy error. The full Node suite passed 1,393 tests and skipped one. No migrations or environment changes are required.
+
+## Require no-training routing on OpenRouter — 2026-12-05
+
+- NasrinAI sends `provider.data_collection: "deny"` on all OpenRouter inference requests, including free chat, web research, media generation, speech, transcription, decisions, embeddings and reranking. Existing provider preferences are respected within OpenRouter's data policy. An OpenRouter route without an eligible endpoint returns an availability error.
+- Retired the `OPENROUTER_DATA_COLLECTION` setting. Existing deployments automatically use the stricter policy after release. Updated the privacy notice to version `2026-12-05`. Provider data retention for other purposes remains subject to provider terms.
+- Verified against the public OpenRouter API schema. The Node suite passed 1,393 tests and skipped one. The browser build and secret scan passed. Tests used mock inference responses. No database or deployment configuration changes are required.
 
 ## Agentic Intelligence 2.0: stop queued tool execution — 2026-12-05
 

@@ -1,5 +1,4 @@
 import { inspectCodingArchive, parseCodingCommand, safeRunnerPath, validateCodingPatch } from './runner.js';
-import { MAX_FILES } from './workspace.js';
 
 // Render, test and show (docs/github.md, "Browser render, test, and
 // screenshot"). For a signed-in person's own connected repository:
@@ -83,8 +82,8 @@ export async function readPreviewLayout(cmd) {
 }
 
 export function createBrowserTestRunner({
-  downloadArchive, defaultBranch, tokenFor, store, logger = null, snapshotId = null, workspaceFor = null,
-  createAppSandbox = null, createBrowserSandbox = null, browserCommand = null
+  downloadArchive, defaultBranch, tokenFor, store, logger = null, snapshotId = null,
+  createAppSandbox = null, createBrowserSandbox = null, browserCommand = null, workspaceSnapshot = null
 }) {
   async function defaults() {
     const [{ Sandbox }, browser] = await Promise.all([
@@ -141,22 +140,20 @@ export function createBrowserTestRunner({
       }
       const token = await tokenFor(ctx).catch(() => null);
       if (!token) return { error: 'github_not_connected', message: 'Connect GitHub first in Plugins → GitHub.' };
+      let edited = [];
       let ref = refInput;
-      let files = [];
-      try {
-        const workspace = await workspaceFor?.(ctx, token, repo);
-        if (workspace?.files.length) {
-          if (ref && ref !== workspace.ref) return { error: 'workspace_ref_mismatch', message: 'Render against the same branch or commit as the workspace edits.' };
-          files = workspace.files;
-          ref = workspace.ref;
-          if (files.length > MAX_FILES) throw Error('Too many workspace files.');
-          for (const file of files) {
-            safeRunnerPath(file.path);
-            if (typeof file.content !== 'string' || Buffer.byteLength(file.content) > 200_000) throw Error('Invalid workspace file.');
+      if (workspaceSnapshot) {
+        try {
+          const snapshot = await workspaceSnapshot(ctx, token, repo);
+          edited = snapshot.files;
+          for (const file of edited) safeRunnerPath(file.path);
+          if (edited.length && ref && ref !== snapshot.ref) {
+            return { error: 'workspace_ref_mismatch', message: 'Render the same repository ref that the workspace edits are based on.' };
           }
+          if (edited.length) ref = snapshot.ref;
+        } catch {
+          return { error: 'workspace_unavailable', message: 'The current workspace edits could not be prepared for rendering.' };
         }
-      } catch {
-        return { error: 'workspace_unavailable', message: 'Could not load the workspace edits. No unedited preview was substituted.' };
       }
       try { if (!ref) ref = await defaultBranch(token, repo); }
       catch { return { error: 'default_branch_unavailable', message: 'Nasrin could not determine the default branch. Specify a branch or commit.' }; }
@@ -185,14 +182,15 @@ export function createBrowserTestRunner({
         stage = 'snapshot_extract';
         result = await appCommand(appSandbox, 'tar', ['--no-same-owner', '--no-same-permissions', '-xzf', ARCHIVE_PATH, '--strip-components=1', '-C', WORKSPACE], ROOT);
         if (result.exitCode !== 0) throw Error('The repository snapshot could not be extracted.');
-
-        if (files.length) {
+        if (edited.length) {
           stage = 'workspace_files';
-          const dirs = [...new Set(files.map(({ path }) => `${WORKSPACE}/${path}`.split('/').slice(0, -1).join('/')))];
-          const prepared = await appCommand(appSandbox, 'mkdir', ['-p', ...dirs]);
-          if (prepared.exitCode !== 0) throw Error('The edited file directories could not be created.');
-          await appSandbox.writeFiles(files.map(({ path, content }) => ({ path: `${WORKSPACE}/${path}`, content: Buffer.from(content) })));
+          const dirs = [...new Set(edited.map((file) => file.path.slice(0, file.path.lastIndexOf('/') + 1)).filter(Boolean))];
+          if (dirs.length && (await appCommand(appSandbox, 'mkdir', ['-p', ...dirs.map((dir) => WORKSPACE + '/' + dir)])).exitCode !== 0) {
+            throw Error('The workspace directories could not be created.');
+          }
+          await appSandbox.writeFiles(edited.map((file) => ({ path: WORKSPACE + '/' + file.path, content: Buffer.from(file.content, 'utf8') })));
         }
+
         if (patch) {
           stage = 'patch_apply';
           await appSandbox.writeFiles([{ path: PATCH_PATH, content: Buffer.from(patch) }]);
@@ -332,7 +330,7 @@ if (!ready) { try { process.kill(-child.pid, 'SIGTERM'); } catch {} process.exit
         });
         return {
           ok: test.exitCode === 0, repo, ref, path, viewport,
-          workspace_files: files.length, patch_applied: Boolean(patch),
+          workspace_files: edited.length, patch_applied: Boolean(patch),
           test: { exit_code: test.exitCode, stdout: test.stdout, stderr: test.stderr },
           browser,
           screenshot: media.some((m) => m.type === 'image') ? 'shown to the person under your reply' : 'not saved (no chat)',

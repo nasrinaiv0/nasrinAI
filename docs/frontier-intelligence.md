@@ -127,7 +127,7 @@ viewport, overflow, and appearance settings separately from the test exit code.
 Run the credential-free frontend reference suite with Chromium available:
 
 ```sh
-AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium npm exec --yes --package=agent-browser@0.39.1 -- node scripts/eval/run-frontier-ui.js
+AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium npm exec --yes --package=agent-browser@0.39.1 -- python scripts/eval/run_frontier_ui.py
 ```
 
 The reference fixture runs seven checks on each of twelve profiles. Profiles

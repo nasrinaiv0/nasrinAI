@@ -41,15 +41,7 @@ export function createGithub({ config, store, logger = null, fetchImpl = (...a) 
     onFinish: (ctx) => codingRunner.release(ctx)
   });
   const codingRunner = createCodingRunner({ runsPerHour: config.tools?.codeRunsPerHour ?? 60, downloadArchive: api.downloadArchive, defaultBranch: async (token, repo) => (await api.repoInfo(token, repo)).default_branch, tokenFor, store, logger });
-  const browserTestRunner = createBrowserTestRunner({
-    downloadArchive: api.downloadArchive, defaultBranch: async (token, repo) => (await api.repoInfo(token, repo)).default_branch,
-    tokenFor, store, logger, snapshotId: config.codingBrowser?.snapshotId || null,
-    workspaceFor: async (ctx, token, repo) => {
-      const files = await workspace.files(ctx, token, repo);
-      return files.length ? { files, ref: (await workspace.status(ctx, token, { repo })).ref } : null;
-    },
-    ...(browserDeps || {})
-  });
+  const browserTestRunner = createBrowserTestRunner({ downloadArchive: api.downloadArchive, defaultBranch: async (token, repo) => (await api.repoInfo(token, repo)).default_branch, tokenFor, workspaceSnapshot: (ctx, token, repo) => workspace.snapshot(ctx, token, repo), store, logger, snapshotId: config.codingBrowser?.snapshotId || null, ...(browserDeps || {}) });
   const available = Boolean(gh && key && store.listGithubConnections);
   const redirectUri = (config.publicUrl || '') + '/v1/github/callback';
   const installUrl = gh?.slug ? `https://github.com/apps/${gh.slug}/installations/new` : null;
@@ -467,12 +459,16 @@ export function createGithub({ config, store, logger = null, fetchImpl = (...a) 
       }, required: ['repo'] },
       run: async (args, ctx) => {
         const token = await tokenFor(ctx).catch(() => null);
-        let files = [];
-        try { files = token ? await workspace.files(ctx, token, args.repo) : []; } catch (err) {
+        let snapshot = { ref: null, files: [] };
+        try { if (token) snapshot = await workspace.snapshot(ctx, token, args.repo); } catch (err) {
           if (err instanceof GithubError) return { error: 'workspace_unavailable', message: err.message };
           throw err;
         }
-        return codingRunner.run(args, ctx, { files, baseFor: (path) => workspace.base(ctx, path) });
+        if (snapshot.files.length && args.ref && args.ref !== snapshot.ref) {
+          return { error: 'workspace_ref_mismatch', message: 'Run checks against the same repository ref that the workspace edits are based on.' };
+        }
+        return codingRunner.run(snapshot.files.length ? { ...args, ref: snapshot.ref } : args, ctx,
+          { files: snapshot.files, baseFor: (path) => workspace.base(ctx, path) });
       }
     },
     {
