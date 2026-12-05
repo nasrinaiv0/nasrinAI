@@ -16,7 +16,11 @@ const auth=createSupabaseAuth({url,publishableKey:'fixture',fetchImpl:async()=>R
 const {app,config,logger}=buildTestApp({env,auth,provider:createFakeProvider({models:['gpt-4o-mini','gpt-5-mini','gpt-5']})});
 const staticApp=createApp({config,logger,gateway:{},serveStatic:createStatic(PUBLIC_DIR)});
 const server=await serve((req,res)=>req.url.startsWith('/v1/')?app(req,res):staticApp(req,res));
-const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+const browser = await chromium.launch({
+  headless: true,
+  executablePath: process.env.QA_CHROMIUM_PATH || undefined,
+  args: ['--no-sandbox']
+});
 const output=resolve(process.env.QA_OUTPUT_DIR || '/tmp/nasrinai-responsive-qa');
 await mkdir(output,{recursive:true});
 
