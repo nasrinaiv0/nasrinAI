@@ -4765,27 +4765,6 @@ html[data-theme="dark"] #pageSpace .space-connect-logo--dark { display: block; }
 }
 
 
-/* Retry sits on its own row below the problem text, sized to its label (it was
-   stretched across the whole reply column by flex-basis: 100%). */
-.msg.problem { display: block; }
-.msg.problem > .retry, .msg.problem .retry { display: flex; flex-basis: auto; width: fit-content; }
-
-/* Touch screens: reply actions get 40px targets (32×36px is too small for a finger).
-   Mouse and trackpad layouts keep the compact row. */
-@media (pointer: coarse) {
-  .reply-actions { gap: 0.1rem !important; column-gap: 0.1rem !important; }
-  .reply-actions > .act,
-  .reply-actions > .act.reply-details-toggle {
-    flex-basis: 2.5rem !important; width: 2.5rem !important; min-width: 2.5rem !important; max-width: 2.5rem !important;
-    height: 2.5rem !important; min-height: 2.5rem !important;
-  }
-  .reply-actions > .act.sources-toggle { height: 2.5rem !important; min-height: 2.5rem !important; width: auto !important; max-width: calc(100vw - 2rem) !important; }
-}
-@media (pointer: coarse) and (max-width: 22.5rem) {
-  .reply-actions > .act,
-  .reply-actions > .act.reply-details-toggle { flex-basis: 2.25rem !important; width: 2.25rem !important; min-width: 2.25rem !important; max-width: 2.25rem !important; }
-}
-
 /* ---------------------------------------------------------- artifacts
    Preview / Run on code blocks and the panel under them (docs/artifacts.md). */
 .rich .code-head .code-lang { margin-right: auto; }
@@ -4837,3 +4816,24 @@ html[data-theme="dark"] #pageSpace .space-connect-logo--dark { display: block; }
 .artifact.is-full .artifact-frame { height: 100%; }
 body.artifact-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .artifact { animation: none; } }
+
+/* Retry sits on its own row below the problem text, sized to its label (it was
+   stretched across the whole reply column by flex-basis: 100%). */
+.msg.problem { display: block; }
+.msg.problem > .retry, .msg.problem .retry { display: flex; flex-basis: auto; width: fit-content; }
+
+/* Touch screens: reply actions get 40px targets (32×36px is too small for a finger).
+   Mouse and trackpad layouts keep the compact row. */
+@media (pointer: coarse) {
+  .reply-actions { gap: 0.1rem !important; column-gap: 0.1rem !important; }
+  .reply-actions > .act,
+  .reply-actions > .act.reply-details-toggle {
+    flex-basis: 2.5rem !important; width: 2.5rem !important; min-width: 2.5rem !important; max-width: 2.5rem !important;
+    height: 2.5rem !important; min-height: 2.5rem !important;
+  }
+  .reply-actions > .act.sources-toggle { height: 2.5rem !important; min-height: 2.5rem !important; width: auto !important; max-width: calc(100vw - 2rem) !important; }
+}
+@media (pointer: coarse) and (max-width: 22.5rem) {
+  .reply-actions > .act,
+  .reply-actions > .act.reply-details-toggle { flex-basis: 2.25rem !important; width: 2.25rem !important; min-width: 2.25rem !important; max-width: 2.25rem !important; }
+}
