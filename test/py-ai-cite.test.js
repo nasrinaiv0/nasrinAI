@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { doiOf, personOf, metaFromHtml, metaFromCrossref, createCite } from '../src/web/cite.js';
 import { createPythonCite } from '../src/web/py-ai.js';
 import { loadConfig } from '../src/config.js';
+import { useRemoteReader } from '../src/web/read-link.js';
 
 const parity = JSON.parse(readFileSync(new URL('./fixtures/cite-parity.json', import.meta.url), 'utf8'));
 
@@ -56,6 +57,18 @@ test('cite falls back to JavaScript when Python cannot answer, and skips Python 
   // Real network, Python unavailable: the JavaScript lookup answers with its own checks.
   await assert.rejects(createCite({ limiter: limiter(), now, remote }).lookup({}, { url: 'http://127.0.0.1/' }), { status: 422, code: 'source_unavailable' });
   assert.equal(remoteCalls, 1);
+});
+
+test('a failed Python citation does not send the message source back to Python', async (t) => {
+  const calls = [];
+  useRemoteReader({ readLink: async () => { calls.push('remote read'); return null; } });
+  t.after(() => useRemoteReader(null));
+  const remote = { lookup: async () => { calls.push('remote citation'); return null; } };
+  await assert.rejects(createCite({ limiter: limiter(), remote }).lookup({}, { url: 'not a web address' }), {
+    status: 422,
+    code: 'source_unavailable'
+  });
+  assert.deepEqual(calls, ['remote citation']);
 });
 
 test('config: python cite is off by default and shares PY_AI_URL and PY_AI_SECRET', () => {

@@ -79,3 +79,19 @@ test('parseVideoSeconds reads a spoken clip length and ignores other numbers', (
   assert.equal(parseVideoSeconds('make a video of a cat'), null);
   assert.equal(parseVideoSeconds(''), null);
 });
+
+test('generated browser script preserves registered image shortcuts and built-in commands', () => {
+  const { registerImageEdits, parseShortcut } = sandbox.NasrinCreativeIntent;
+  registerImageEdits([
+    { kind: 'image-edit', command: 'soft-focus', prompt: 'Soften the focus' },
+    { kind: 'image-edit', command: 'summarize', prompt: 'Conflicts with a built-in' },
+    { kind: 'image-edit', command: 'invalid-prompt', prompt: null }
+  ]);
+  const shortcut = parseShortcut('/soft-focus portrait');
+  assert.equal(shortcut.capability, 'image');
+  assert.equal(shortcut.args, 'portrait');
+  assert.equal(shortcut.prompt, 'Soften the focus');
+  assert.equal(shortcut.requiresPhoto, true);
+  assert.equal(parseShortcut('/summarize memo').capability, 'chat');
+  assert.equal(parseShortcut('/invalid-prompt'), null);
+});
