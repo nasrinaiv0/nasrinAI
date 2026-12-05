@@ -43,10 +43,10 @@ export function providerFromConfig(config, { logger = { info() {}, warn() {} }, 
   }
   if (config.ai.anthropicApiKey && mode !== 'fake' && mode !== 'none') {
     const anthropicModel = Object.values(config.ai.routing.levels).flat().find((s) => s.provider === 'anthropic')?.model || 'claude-haiku-5-5';
-    providers.anthropic = assertProvider(createAnthropicProvider({ apiKey: config.ai.anthropicApiKey, model: anthropicModel }));
+    providers.anthropic = assertProvider(createAnthropicProvider({ apiKey: config.ai.anthropicApiKey, model: anthropicModel, defaultMaxTokens: config.ai.anthropicMaxTokens }));
   }
   if (config.ai.openrouterApiKey && mode !== 'fake' && mode !== 'none') {
-    providers.openrouter = assertProvider(createOpenRouterProvider({ apiKey: config.ai.openrouterApiKey, model: 'openai/gpt-6-sol', client: openRouterClient || undefined, dataCollection: config.ai.openrouterDataCollection }));
+    providers.openrouter = assertProvider(createOpenRouterProvider({ apiKey: config.ai.openrouterApiKey, model: 'openai/gpt-6-sol', client: openRouterClient || undefined }));
   }
   if (config.ai.geminiApiKey && mode !== 'fake') {
     const geminiModel = Object.values(config.ai.routing.levels).flat().find((s) => s.provider === 'gemini')?.model || 'gemini-3.1-flash-lite';
@@ -55,12 +55,7 @@ export function providerFromConfig(config, { logger = { info() {}, warn() {} }, 
   for (const p of config.ai.freeProviders || []) {
     if (providers[p.id]) continue;
     if (p.id === 'openrouter') {
-      const freeFallback = createLocalProvider({
-        baseUrl: p.baseUrl, model: p.model, apiKey: p.apiKey,
-        vision: false, timeoutMs: 60_000, id: p.id,
-        external: true, trainsOnData: false, tools: false
-      });
-      providers[p.id] = assertProvider(createOpenRouterProvider({ apiKey: p.apiKey, model: p.model, fallbackProvider: freeFallback, dataCollection: config.ai.openrouterDataCollection }));
+      providers[p.id] = assertProvider(createOpenRouterProvider({ apiKey: p.apiKey, model: p.model }));
     } else if (p.adapter === 'openai-compatible') {
       providers[p.id] = assertProvider(createLocalProvider({
         baseUrl: p.baseUrl, model: p.model, apiKey: p.apiKey,

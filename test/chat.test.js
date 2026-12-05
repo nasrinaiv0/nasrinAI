@@ -50,7 +50,7 @@ test('MOVO-scoped service requests use only explicit context and skip platform r
   let portfolioReads = 0;
   await withApp({
     provider,
-    env: { FOUNDER_KNOWLEDGE_URL: 'https://nasrinai.com/api/knowledge', AI_PROVIDER: 'fake', ROUTING: 'smart', ROUTE_LEVEL_1: 'openai:gpt-5.4-nano' },
+    env: { FOUNDER_KNOWLEDGE_URL: 'https://nasrinai.com/api/knowledge', AI_PROVIDER: 'fake', OPENROUTER_API_KEY: 'or-test-key', ROUTING: 'smart', ROUTE_LEVEL_1: 'deepseek/deepseek-v4.1-flash' },
     readLinkImpl: async (url) => {
       portfolioReads += 1;
       return { url, title: 'Portfolio', text: 'PUBLIC_PORTFOLIO_CANARY Nasrin Abubakar services and projects.' };
@@ -150,7 +150,9 @@ test('no provider configured: a clear 503', async () => {
   await withApp({ provider: null }, async ({ url }) => {
     const r = await send(url, await guestToken(url), { message: 'hello' });
     assert.equal(r.status, 503);
-    assert.equal((await r.json()).error.code, 'ai_unavailable');
+    const { error } = await r.json();
+    assert.equal(error.code, 'ai_unavailable');
+    assert.equal(error.message, 'The reply did not finish. Retry to continue.');
   });
 });
 

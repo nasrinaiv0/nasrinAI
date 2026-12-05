@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
 
 const read = (f) => readFile(new URL('../' + f, import.meta.url), 'utf8');
 const palettes = ['mono', 'orange', 'charcoal', 'galaxy', 'rose-quartz', 'ocean', 'forest', 'sunset', 'midnight'];
@@ -27,8 +28,11 @@ test('all non-Mono palettes define light, dark, and system-dark tokens', async (
 
 test('palette is applied before first paint and saved on this device', async () => {
   const early = await read('public/theme.js');
-  assert.match(early, /localStorage\.getItem\('nasrin\.palette'\)/);
-  assert.match(early, /rose-quartz.*ocean.*forest.*sunset.*midnight/, 'early theme bootstrap accepts all new palettes');
+  for (const palette of palettes.slice(1)) {
+    assert.deepEqual(runThemeBootstrap(early, { 'nasrin.palette': JSON.stringify(palette) }), {
+      'data-palette': palette,
+    });
+  }
   const js = await read('public/app.js');
   assert.match(js, /palette: 'nasrin\.palette'/);
   assert.match(js, /saved\.set\(KEYS\.palette, r\.value\)/);
@@ -37,6 +41,36 @@ test('palette is applied before first paint and saved on this device', async () 
   assert.match(privacy, /your choices \(appearance, theme,/i, 'privacy notice lists theme as a device choice');
 });
 
+
+function runThemeBootstrap(script, stored) {
+  const attributes = {};
+  runInNewContext(script, {
+    localStorage: { getItem(key) { return stored[key] ?? null; } },
+    document: { documentElement: { setAttribute(name, value) { attributes[name] = value; } } },
+  });
+  return attributes;
+}
+
+test('malformed theme storage does not prevent other preferences from loading', async () => {
+  const early = await read('public/theme.js');
+  assert.deepEqual(runThemeBootstrap(early, {
+    'nasrin.theme': '{',
+    'nasrin.palette': '"ocean"',
+    'nasrin.tabbar': 'true',
+    'nasrin.motion': '"reduce"',
+  }), { 'data-palette': 'ocean', 'data-tabbar': 'on', 'data-motion': 'reduce' });
+});
+
+test('missing or unsupported stored appearance values leave browser defaults in place', async () => {
+  const early = await read('public/theme.js');
+  assert.deepEqual(runThemeBootstrap(early, {}), {});
+  assert.deepEqual(runThemeBootstrap(early, {
+    'nasrin.theme': '"system"',
+    'nasrin.palette': '{"name":"ocean"}',
+    'nasrin.tabbar': '"true"',
+    'nasrin.motion': '"always"',
+  }), {});
+});
 
 test('Galaxy solar play scene is isolated to the empty welcome state', async () => {
   const html = await read('public/index.html');

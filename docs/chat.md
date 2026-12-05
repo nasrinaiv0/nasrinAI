@@ -65,7 +65,9 @@ so stopping cannot be used to get around limits.
 
 - `"regenerate": true` answers the last user message again; answers after it
   are deleted. Retry after an error uses the same path when the message was
-  saved, otherwise it resends.
+  saved, otherwise it resends. Retry and Regenerate resolve slash skills from
+  the saved turn. A failed request is reported as interrupted without making an
+  assumption about the device's internet connection.
 - `"edit_message_id"` must be the last user message: it and everything after
   it are deleted and the new text is answered.
 - Picture turns cannot be regenerated or edited this way (use the picture's
@@ -209,3 +211,13 @@ be saved in Your chats." Only Stop (or voice "stop") ends a reply early.
 
 Tests: `test/multitask.test.js`.
 
+
+
+## Resilience when optional services fail
+
+For standard chat, memory retrieval, saved Library references, programming/product enrichment, prior-chat retrieval, link reading, and optional learning are best-effort. One of these failing must not turn a successful model response into an error. Required knowledge for a knowledge-only tenant is different: failure to retrieve that business's verified knowledge must fail closed, not produce an off-topic or ungrounded answer. The core chat still requires authentication, plan and quota checks, provider spending reservations, and successful user and assistant message persistence. After saving an assistant message, optional memory/community/web-answer archiving errors are logged in sanitized form and never erase the reply.
+
+
+## Numeric prose must not require tools (2026-11-06)
+
+Plain numbers in writing requests such as "Explain this in 15 words" or "Give 3 examples" do not activate the tool calling interface. Tool-capable routing remains reserved for explicit calculations, date/time queries, conversions, retrieval and action requests. This keeps text-only fallback providers eligible without compromising tool permissions or finance/token limitations. When troubleshooting streaming, treat HTTP 200 with an NDJSON `error` event as a failed reply, not a success.

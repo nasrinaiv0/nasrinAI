@@ -1,0 +1,17 @@
+[
+  {
+    "pageUrl": "https://example.com/posts/article",
+    "html": "<meta content='../cover.png?width=400&amp;format=png' property='og:image'><meta name='TWITTER:IMAGE' content='https://cdn.example.net/photo.webp'>",
+    "imageUrls": ["https://example.com/cover.png?width=400&format=png", "https://cdn.example.net/photo.webp"]
+  },
+  {
+    "pageUrl": "https://example.com/article",
+    "html": "<meta name='description' content='A page'><meta name='og:image' content='/one.jpg'><meta name='twitter:image:src' content='/one.jpg'><meta name='og:image:url' content='//cdn.example.net/two.jpg'><meta name='og:image' content='/three.jpg'><meta name='og:image' content='/four.jpg'>",
+    "imageUrls": ["https://example.com/one.jpg", "https://cdn.example.net/two.jpg", "https://example.com/three.jpg"]
+  },
+  {
+    "pageUrl": "https://example.com/",
+    "html": "<meta property='og:title' content='Page'><meta property='og:image' content='data:image/png;base64,AAAA'>",
+    "imageUrls": []
+  }
+]

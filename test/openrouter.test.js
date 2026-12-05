@@ -54,7 +54,7 @@ test('vision route converts validated image attachments into OpenAI-compatible m
   assert.equal(result.text, 'A screenshot of a dashboard.');
   assert.equal(captured.messages[1].content[0].text, 'Describe this screenshot.');
   assert.deepEqual(captured.messages[1].content[1], { type: 'image_url', image_url: { url: 'https://example.com/screenshot.png' } });
-  assert.equal(captured.provider.data_collection, 'allow');
+  assert.equal(captured.provider.data_collection, 'deny');
 });
 
 test('vision route rejects unsupported attachment URLs and non-vision attachment use', async () => {
@@ -249,7 +249,7 @@ test('model IDs and endpoint origins are strictly validated', async () => {
   assert.throws(() => createOpenRouterClient({ apiKey: 'x', baseUrl: 'https://attacker.invalid/api/v1' }), /official HTTPS/);
 });
 
-test('chat requests enforce bounded token limits and privacy provider policy', async () => {
+test('chat requests pass the configured reply limit (none when unset) and the privacy provider policy', async () => {
   let sent;
   const client = createOpenRouterClient({ apiKey: 'secret', fetchImpl: async (url, init) => {
     if (String(url).endsWith('/models?output_modalities=all')) return response({ data: [model('provider/model')] });
@@ -258,27 +258,29 @@ test('chat requests enforce bounded token limits and privacy provider policy', a
   } });
   await client.chat({ model: 'provider/model', messages: [{ role: 'user', content: 'hello' }], maxTokens: 999999, provider: { data_collection: 'allow' } });
   assert.match(sent.url, /chat\/completions$/);
-  assert.equal(sent.body.max_tokens, 32768);
-  assert.equal(sent.body.provider.data_collection, 'allow');
+  assert.equal(sent.body.max_tokens, 999999, 'the operator-configured limit is sent; the model enforces its own maximum');
+  assert.equal(sent.body.provider.data_collection, 'deny');
   assert.equal(sent.headers.Authorization, 'Bearer secret');
+  for (const unset of [undefined, 0, -5, 1.5]) {
+    await client.chat({ model: 'provider/model', messages: [{ role: 'user', content: 'hello' }], maxTokens: unset });
+    assert.equal('max_tokens' in sent.body, false, String(unset));
+  }
 });
 
-test('a request can tighten the data policy to deny, and a configured deny cannot be loosened', async () => {
+test('the legacy client option and request preferences cannot allow training', async () => {
   const seen = [];
   const fetchImpl = async (url, init) => {
     if (String(url).endsWith('/models?output_modalities=all')) return response({ data: [model('provider/model')] });
     seen.push(JSON.parse(init.body).provider.data_collection);
     return response({ choices: [{ message: { content: 'ok' } }] });
   };
-  const open = createOpenRouterClient({ apiKey: 'k', fetchImpl });
-  await open.chat({ model: 'provider/model', messages: [{ role: 'user', content: 'hi' }], provider: { data_collection: 'deny' } });
-  const strict = createOpenRouterClient({ apiKey: 'k', fetchImpl, dataCollection: 'deny' });
-  await strict.chat({ model: 'provider/model', messages: [{ role: 'user', content: 'hi' }], provider: { data_collection: 'allow' } });
-  await strict.chat({ model: 'provider/model', messages: [{ role: 'user', content: 'hi' }] });
-  assert.deepEqual(seen, ['deny', 'deny', 'deny']);
+  const client = createOpenRouterClient({ apiKey: 'k', fetchImpl, dataCollection: 'allow' });
+  await client.chat({ model: 'provider/model', messages: [{ role: 'user', content: 'hi' }] });
+  await client.chat({ model: 'provider/model', messages: [{ role: 'user', content: 'hi' }], provider: { data_collection: 'allow' } });
+  assert.deepEqual(seen, ['deny', 'deny']);
 });
 
-test('private requests use deny through the text provider, ordinary ones use the default', async () => {
+test('ordinary and sensitive requests both deny training through the text provider', async () => {
   const seen = [];
   const client = createOpenRouterClient({ apiKey: 'k', fetchImpl: async (url, init) => {
     if (String(url).endsWith('/models?output_modalities=all')) return response({ data: [model('provider/model')] });
@@ -288,7 +290,7 @@ test('private requests use deny through the text provider, ordinary ones use the
   const provider = createOpenRouterProvider({ apiKey: 'k', model: 'provider/model', client });
   await provider.generate({ messages: [{ role: 'user', content: 'hi' }], model: 'provider/model' });
   await provider.generate({ messages: [{ role: 'user', content: 'hi' }], model: 'provider/model', sensitive: true });
-  assert.deepEqual(seen, ['allow', 'deny']);
+  assert.deepEqual(seen, ['deny', 'deny']);
 });
 
 test('a named model missing from the live catalog is unavailable, not replaced by another model', async () => {
@@ -340,7 +342,9 @@ test('speech and transcription use dedicated endpoints and bounded input', async
   const transcript = await client.transcribe({ model: 'provider/stt', file: new Uint8Array([1, 2, 3]) });
   assert.equal(transcript.text, 'hello');
   assert.match(seen[0].url, /audio\/speech$/);
+  assert.equal(JSON.parse(seen[0].body).provider.data_collection, 'deny');
   assert.match(seen[1].url, /audio\/transcriptions$/);
+  assert.equal(JSON.parse(seen[1].body.get('provider')).data_collection, 'deny');
 });
 
 test('decision models use the structured Decisions API, not chat completions', async () => {
@@ -353,9 +357,26 @@ test('decision models use the structured Decisions API, not chat completions', a
   const result = await client.decide({ model: 'typesafe/jev-1.13', state: { prompt: 'Fix a TypeScript bug' },
     questions: { route: { type: 'choice', instructions: 'Choose a task', criteria: { coding: 'Code work', writing: 'Prose work' } } } });
   assert.match(sent.url, /\/api\/alpha\/decisions$/);
+  assert.equal(sent.body.provider.data_collection, 'deny');
   assert.equal(sent.body.questions.route.type, 'choice');
   assert.equal(result.answers.route.choice, 'coding');
   await assert.rejects(client.chat({ task: 'decisions', model: 'typesafe/jev-1.13', messages: [{ role: 'user', content: 'x' }] }), /require decide/);
+});
+
+test('embedding and rerank requests deny training on inputs and documents', async () => {
+  const requests = new Map();
+  const client = createOpenRouterClient({ apiKey: 'k', fetchImpl: async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path.endsWith('/models')) return response({ data: [model('provider/embedding', 'embeddings'), model('provider/rerank')] });
+    requests.set(path, JSON.parse(init.body));
+    return path.endsWith('/embeddings')
+      ? response({ data: [{ embedding: [0.5] }] })
+      : response({ results: [{ index: 0, relevance_score: 0.9 }] });
+  } });
+  await client.embeddings({ model: 'provider/embedding', input: 'example text' });
+  await client.rerank({ model: 'provider/rerank', query: 'example query', documents: ['example document'] });
+  assert.equal(requests.get('/api/v1/embeddings').provider.data_collection, 'deny');
+  assert.equal(requests.get('/api/v1/rerank').provider.data_collection, 'deny');
 });
 
 test('image and video model discovery use dedicated catalogs and reject unsupported video settings', async () => {
@@ -376,6 +397,7 @@ test('image and video model discovery use dedicated catalogs and reject unsuppor
   assert.equal((await client.selectModel('video', ['provider/video-maker'])).id, 'provider/video-maker');
   await client.createVideo({ model: 'provider/video-maker', prompt: 'A calm lake', duration: 8, resolution: '720p', aspect_ratio: '16:9', maxCostPerSecondUsd: 0.12 });
   assert.equal(requests[0].duration, 8);
+  assert.equal(requests[0].provider.data_collection, 'deny');
   await assert.rejects(client.createVideo({ model: 'provider/video-maker', prompt: 'Unsupported duration', duration: 5, resolution: '720p', aspect_ratio: '16:9', maxCostPerSecondUsd: 0.12 }), /does not advertise the requested duration/);
   const noPriceGate = await client.createVideo({ model: 'provider/video-maker', prompt: 'Provider billed', duration: 8, resolution: '720p', aspect_ratio: '16:9', maxCostPerSecondUsd: 0.01 });
   assert.equal(noPriceGate.id, 'job-abc123', 'legacy local cost caps are ignored');
@@ -429,9 +451,11 @@ test('image catalog schema without chat architecture is accepted, but editing re
   assert.equal(result.data[0].b64_json, Buffer.from('fake-image').toString('base64'));
   const generated = calls.find((x) => x.path === '/api/v1/images');
   assert.equal(generated.body.quality, 'high');
-  await client.generateImage({ model: 'openai/gpt-image-2', prompt: 'Edit this', images: ['data:image/png;base64,AAAA'] });
+  assert.equal(generated.body.provider.data_collection, 'deny');
+  await client.generateImage({ model: 'openai/gpt-image-2', prompt: 'Edit this', images: ['data:image/png;base64,AAAA'], provider: { only: ['openai'], data_collection: 'allow' } });
   const edited = calls.filter((x) => x.path === '/api/v1/images').at(-1);
   assert.equal(edited.body.input_references.length, 1);
+  assert.deepEqual(edited.body.provider, { only: ['openai'], data_collection: 'deny' });
   assert.ok(!('images' in edited.body));
   const noImagePriceGate = await client.generateImage({ model: 'openai/gpt-image-2', prompt: 'Provider billed' });
   assert.equal(noImagePriceGate.data[0].b64_json, Buffer.from('fake-image').toString('base64'));
@@ -440,7 +464,7 @@ test('image catalog schema without chat architecture is accepted, but editing re
 });
 
 
-test('OpenRouter text adapter routes classified tasks through exact capability-checked models with privacy denial', async () => {
+test('OpenRouter text adapter forwards classified tasks to capability-checked models', async () => {
   let seen;
   const client = {
     listModels: async () => [{ id: 'vendor/model', architecture: { output_modalities: ['text'] } }],
@@ -456,18 +480,22 @@ test('OpenRouter text adapter routes classified tasks through exact capability-c
   assert.equal(seen.includeUsage, true);
   assert.equal(seen.task, 'coding');
   assert.equal(seen.model, 'vendor/model');
-  assert.equal(seen.provider.data_collection, undefined, 'ordinary requests follow the client default');
-  await provider.generate({ system: 'S', messages: [{ role: 'user', content: 'call me on 0917' }], model: 'vendor/model', task: 'coding', maxTokens: 32, sensitive: true });
-  assert.equal(seen.provider.data_collection, 'deny');
   await assert.rejects(provider.generate({ system: 'S', messages: [{ role: 'user', content: 'image' }], model: 'vendor/model', attachments: [{ kind: 'image', data: 'AAAA', mime: 'image/png' }] }), /does not accept attachments|dedicated OpenRouter vision task/);
   await assert.rejects(provider.generate({ system: 'S', messages: [{ role: 'user', content: 'decide' }], model: 'vendor/model', task: 'decisions' }), /dedicated decide/);
 
-  let freeCall;
-  const freeProvider = createOpenRouterProvider({ apiKey: 'test-key', model: 'openrouter/free', fallbackProvider: { generate: async () => { throw new Error('legacy adapter must not be called'); } }, client: { listModels: async () => [], chat: async (args) => { freeCall = args; return { choices: [{ message: { content: 'basic fallback' }, finish_reason: 'stop' }], usage: {} }; } } });
-  const freeResult = await freeProvider.generate({ system: 'S', messages: [{ role: 'user', content: 'hello' }], model: 'openrouter/free', task: 'chat' });
-  assert.equal(freeResult.text, 'basic fallback');
-  assert.equal(freeCall.provider.data_collection, undefined);
-  await assert.rejects(freeProvider.generate({ system: 'S', messages: [{ role: 'user', content: 'write code' }], model: 'openrouter/free', task: 'coding' }), /cannot guarantee task-specific capabilities/);
+});
+
+test('the free router keeps the no-training restriction when no endpoint qualifies', async () => {
+  const requests = [];
+  const client = createOpenRouterClient({ apiKey: 'k', fetchImpl: async (_url, init) => {
+    requests.push(JSON.parse(init.body));
+    return response({ error: { message: 'No endpoints found matching your data policy' } }, 404);
+  } });
+  const provider = createOpenRouterProvider({ apiKey: 'k', model: 'openrouter/free', client });
+  const messages = [{ role: 'user', content: 'hello' }];
+  await assert.rejects(provider.generate({ messages }), (err) => err.kind === 'unavailable' && err.status === 404);
+  await assert.rejects(provider.generate({ messages, task: 'coding' }), /cannot guarantee task-specific capabilities/);
+  assert.deepEqual(requests.map(({ model, provider }) => [model, provider.data_collection]), [['openrouter/free', 'deny']]);
 });
 
 
@@ -485,7 +513,7 @@ test('OpenRouter TTS pins the request to the configured Google AI Studio provide
   await client.speak({ model: 'google/gemini-3.8-flash-lite-tts', input: 'Hello from NasrinAI', voice: 'Charon', responseFormat: 'wav', provider: 'Google AI Studio' });
   assert.equal(requestSeen.url.endsWith('/audio/speech'), true);
   assert.equal(requestSeen.body.model, 'google/gemini-3.8-flash-lite-tts');
-  assert.deepEqual(requestSeen.body.provider, { order: ['Google AI Studio'], only: ['Google AI Studio'], allow_fallbacks: false });
+  assert.deepEqual(requestSeen.body.provider, { order: ['Google AI Studio'], only: ['Google AI Studio'], allow_fallbacks: false, data_collection: 'deny' });
 });
 
 test('task catalog discovery includes specialized models without leaking them into chat fallbacks', async () => {

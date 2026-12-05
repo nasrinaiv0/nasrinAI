@@ -37,19 +37,30 @@
       ['CTA', 'End with a clean composition that leaves space for a short CTA.']
     ]}
   };
-  const state = { workflow: 'drama', shots: [], prompts: [], projectName: '' };
+  const state = { workflow: 'drama', shots: [], prompts: [] };
+  const continuityFields = [
+    ['characters', 'directorCharacters', 'Characters'],
+    ['locations', 'directorLocations', 'Locations'],
+    ['props', 'directorProps', 'Props'],
+    ['continuity', 'directorContinuity', 'Continuity rules']
+  ];
+  const maxPromptLength = 2000;
+  const continuityHeading = '\n\nContinuity bible:\n';
+  const projectName = () => clampText($('directorProjectName')?.value, 80) || 'Untitled video';
+  const readContinuity = () => Object.fromEntries(continuityFields.map(([key, id]) => [key, clampText($(id)?.value, 800)]));
+  const withoutContinuity = (prompt) => prompt.split(continuityHeading, 1)[0].trimEnd();
   function loadJson(key, fallback) {
     try { const value = JSON.parse(localStorage.getItem(key) || 'null'); return value == null ? fallback : value; }
     catch (_) { return fallback; }
   }
   function persist() {
     try {
-      state.projectName = clampText($('projectName')?.value || 'Untitled video', 80) || 'Untitled video';
       localStorage.setItem(KEY, JSON.stringify({
         version: 1, workflow: state.workflow, shots: state.shots,
-        projectName: state.projectName, brief: clampText($('directorBrief')?.value, 1200),
+        projectName: projectName(), brief: clampText($('directorBrief')?.value, 1200),
         style: clampText($('directorStyle')?.value, 180), ratio: $('directorRatio')?.value || '9:16',
-        duration: Number($('directorDuration')?.value) || 30, characters: clampText($('directorCharacters')?.value, 800), locations: clampText($('directorLocations')?.value, 800), props: clampText($('directorProps')?.value, 800), continuity: clampText($('directorContinuity')?.value, 800), updatedAt: new Date().toISOString()
+        duration: Number($('directorDuration')?.value) || 30,
+        ...readContinuity(), updatedAt: new Date().toISOString()
       }));
       localStorage.setItem(PROMPT_KEY, JSON.stringify(state.prompts));
       const status = $('directorSaveState');
@@ -64,30 +75,6 @@
     if (className) node.className = className;
     if (text !== undefined) node.textContent = text;
     return node;
-  }
-  function injectStyles() {
-    if ($('directorWorkflowStyles')) return;
-    const style = el('style'); style.id = 'directorWorkflowStyles';
-    style.textContent = [
-      '.director-workflow{margin:28px 0 10px;padding:clamp(16px,2.5vw,26px);border:1px solid var(--line,rgba(140,140,150,.24));border-radius:18px;background:var(--panel,rgba(120,120,130,.045));color:var(--text,inherit)}',
-      '.director-head{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;margin-bottom:18px}',
-      '.director-head h2{margin:4px 0 7px;font-size:clamp(20px,2.5vw,28px)}.director-head p{margin:0;max-width:680px;color:var(--muted,#888);line-height:1.55}',
-      '.director-kicker{font-size:11px;letter-spacing:.13em;font-weight:750;color:var(--accent,#8ba9ff)}',
-      '.director-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,.65fr);gap:14px}',
-      '.director-field{display:flex;flex-direction:column;gap:7px;min-width:0;margin-bottom:12px}.director-field label,.director-label{font-size:11px;letter-spacing:.08em;font-weight:700;color:var(--muted,#888)}',
-      '.director-field input,.director-field textarea,.director-field select,.director-shot textarea,.director-library input{width:100%;box-sizing:border-box;border:1px solid var(--line,rgba(140,140,150,.28));border-radius:10px;padding:10px 12px;background:var(--input,rgba(120,120,130,.08));color:inherit;font:inherit}',
-      '.director-field textarea{resize:vertical;min-height:86px}.director-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0 18px}',
-      '.director-btn{border:1px solid var(--line,rgba(140,140,150,.3));border-radius:10px;padding:9px 12px;background:transparent;color:inherit;font:inherit;font-size:13px;cursor:pointer;min-height:38px}.director-btn.primary{background:var(--accent,#7396ff);border-color:transparent;color:#fff;font-weight:700}',
-      '.director-btn:focus-visible,.director-workflow input:focus-visible,.director-workflow textarea:focus-visible,.director-workflow select:focus-visible{outline:2px solid var(--accent,#7396ff);outline-offset:2px}',
-      '.director-shots{display:grid;gap:10px}.director-shot{padding:14px;border:1px solid var(--line,rgba(140,140,150,.22));border-radius:13px;background:var(--surface,rgba(120,120,130,.035))}',
-      '.director-shot-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}.director-shot-head strong{font-size:14px}.director-shot-meta{font-size:11px;color:var(--muted,#888)}',
-      '.director-shot textarea{min-height:94px;line-height:1.5;resize:vertical}.director-shot-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}',
-      '.director-library{margin-top:22px;padding-top:18px;border-top:1px solid var(--line,rgba(140,140,150,.2))}.director-library h3{margin:0 0 6px;font-size:16px}',
-      '.director-library-list{display:grid;gap:8px;margin-top:10px}.director-prompt-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px;border:1px solid var(--line,rgba(140,140,150,.2));border-radius:10px}',
-      '.director-prompt-row span{font-size:13px;overflow-wrap:anywhere}.director-empty{padding:20px;border:1px dashed var(--line,rgba(140,140,150,.3));border-radius:12px;color:var(--muted,#888);text-align:center}.director-status{font-size:12px;color:var(--muted,#888);min-height:18px}',
-      '@media(max-width:700px){.director-grid{grid-template-columns:1fr}.director-prompt-row{align-items:flex-start;flex-direction:column}.director-head{display:block}}'
-    ].join('\n');
-    document.head.append(style);
   }
   function setStatus(message) { const node = $('directorStatus'); if (node) node.textContent = message; }
   function makeShotList() {
@@ -104,24 +91,32 @@
       prompt: beat[1] + ' Project brief: ' + brief + '. Visual direction: ' + style + '. Shot ' + (index + 1) + ' of ' + preset.beats.length + '. Compose for ' + ratio + '. Maintain consistent characters, wardrobe, props, lighting logic, and visual style. No unintended text, logos, or watermarks.',
       locked: false
     }));
-    applyContinuity(false); renderShots(); persist();
+    applyContinuity(false);
     setStatus('Created ' + state.shots.length + ' editable shot prompts. Review each before generating footage.');
   }
   function applyContinuity(announce = true) {
-    const bible = [
-      ['Characters', clampText($('directorCharacters')?.value, 800)],
-      ['Locations', clampText($('directorLocations')?.value, 800)],
-      ['Props', clampText($('directorProps')?.value, 800)],
-      ['Continuity rules', clampText($('directorContinuity')?.value, 800)]
-    ].filter(item => item[1]).map(item => item[0] + ': ' + item[1]);
-    if (!state.shots.length) { if (announce) setStatus('Create a shot plan before applying continuity notes.'); return; }
-    state.shots = state.shots.map(shot => {
-      const base = clampText(shot.prompt, 2000).replace(/\n\nContinuity bible:[\s\S]*$/, '');
-      const suffix = bible.length ? '\n\nContinuity bible:\n' + bible.join('\n') : '';
-      return { ...shot, prompt: (base + suffix).slice(0, 2000) };
+    if (!state.shots.length) {
+      if (announce) setStatus('Create a shot plan before applying continuity notes.');
+      return;
+    }
+    const notes = readContinuity();
+    const entries = continuityFields.filter(([key]) => notes[key]).map(([key, , label]) => [label, notes[key]]);
+    const headingsSize = entries.reduce((size, [label]) => size + label.length + 3, continuityHeading.length);
+    const noteLimit = entries.length ? Math.floor((maxPromptLength / 2 - headingsSize) / entries.length) : 0;
+    const shortened = entries.some(([, note]) => note.length > noteLimit);
+    const suffix = entries.length
+      ? continuityHeading + entries.map(([label, note]) => label + ': ' + note.slice(0, noteLimit).trimEnd()).join('\n')
+      : '';
+    state.shots = state.shots.map((shot) => {
+      const basePrompt = typeof shot.basePrompt === 'string' ? shot.basePrompt : withoutContinuity(shot.prompt);
+      const prompt = basePrompt.slice(0, maxPromptLength - suffix.length).trimEnd() + suffix;
+      return { ...shot, basePrompt, prompt };
     });
-    renderShots(); persist();
-    if (announce) setStatus(bible.length ? 'Continuity notes applied to every shot prompt.' : 'Continuity notes cleared from the shot prompts.');
+    renderShots();
+    persist();
+    if (announce) setStatus(shortened
+      ? 'Added shortened notes from each continuity field. Export the plan to keep the full notes.'
+      : suffix ? 'Continuity notes applied to every shot prompt.' : 'Continuity notes cleared from the shot prompts.');
   }
   function renderShots() {
     const root = $('directorShots'); if (!root) return; root.replaceChildren();
@@ -168,14 +163,16 @@
     input.value = clampText(prompt, 2000);
     input.dispatchEvent(new Event('input', { bubbles: true })); input.focus();
     setStatus('Prompt copied into the existing video generator. Review it and press Generate scene when ready.');
-    input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    input.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth', block: 'center' });
   }
   function downloadShotPlan() {
     if (!state.shots.length) { setStatus('Create a shot plan before exporting it.'); return; }
     const payload = {
-      schemaVersion: 1, projectName: clampText($('projectName')?.value || 'Untitled video', 80),
+      schemaVersion: 1, projectName: projectName(),
       workflow: state.workflow, format: $('directorRatio')?.value || '9:16',
       brief: clampText($('directorBrief')?.value, 1200),
+      continuityBible: readContinuity(),
       shots: state.shots.map((shot, index) => ({ order: index + 1, title: shot.title, durationSeconds: shot.seconds, prompt: clampText(shot.prompt, 2000) })),
       exportedAt: new Date().toISOString()
     };
@@ -186,40 +183,35 @@
   }
   function injectPanel() {
     if ($('directorWorkflow')) return;
-    const host = $('createPanel'); if (!host) return; injectStyles();
+    const host = $('createPanel'); if (!host) return;
     const section = el('section', 'director-workflow'); section.id = 'directorWorkflow';
     section.setAttribute('aria-labelledby', 'directorTitle');
     section.innerHTML = [
-      '<div class="director-head"><div><div class="director-kicker">AI PRODUCTION WORKSHOP</div><h2 id="directorTitle">Director &amp; Shot Planner</h2><p>Turn a creative brief into an editable sequence of shot prompts. Review every shot, then send prompts to the existing video generator one at a time.</p></div><div id="directorSaveState" class="director-status" role="status">Saved on this device</div></div>',
-      '<div class="director-grid"><div><div class="director-field"><label for="directorBrief">PROJECT IDEA / BRIEF</label><textarea id="directorBrief" maxlength="1200" rows="4" placeholder="A young chef tries to save her family restaurant before sunrise…"></textarea></div><div class="director-field"><label for="directorStyle">VISUAL DIRECTION</label><input id="directorStyle" maxlength="180" value="cinematic composition, natural light, expressive close-ups, consistent visual continuity"></div></div>',
+      '<div class="director-head"><div><h2 id="directorTitle">Director &amp; Shot Planner</h2><p>Turn a creative brief into an editable sequence of shot prompts. Review every shot, then send prompts to the existing video generator one at a time.</p></div><div id="directorSaveState" class="director-status" role="status">Saved on this device</div></div>',
+      '<div class="director-grid"><div><div class="director-field"><label for="directorProjectName">PROJECT NAME</label><input id="directorProjectName" maxlength="80"></div><div class="director-field"><label for="directorBrief">PROJECT IDEA / BRIEF</label><textarea id="directorBrief" maxlength="1200" rows="4" placeholder="A young chef tries to save her family restaurant before sunrise…"></textarea></div><div class="director-field"><label for="directorStyle">VISUAL DIRECTION</label><input id="directorStyle" maxlength="180" value="cinematic composition, natural light, expressive close-ups, consistent visual continuity"></div></div>',
       '<div><div class="director-field"><label for="directorWorkflowType">WORKFLOW</label><select id="directorWorkflowType"><option value="drama">Short drama</option><option value="music">Music video</option><option value="product">Product advertisement</option><option value="social">Social short</option></select></div><div class="director-field"><label for="directorRatio">ASPECT RATIO</label><select id="directorRatio"><option value="9:16">Portrait · 9:16</option><option value="16:9">Landscape · 16:9</option><option value="1:1">Square · 1:1</option></select></div><div class="director-field"><label for="directorDuration">TARGET LENGTH</label><select id="directorDuration"><option value="15">15 seconds</option><option value="30" selected>30 seconds</option><option value="45">45 seconds</option><option value="60">60 seconds</option></select></div></div></div>',
       '<div class="director-actions"><button id="directorGeneratePlan" class="director-btn primary" type="button">Create shot plan</button><button id="directorExportPlan" class="director-btn" type="button">Export shot plan JSON</button><button id="directorClearPlan" class="director-btn" type="button">Clear plan</button></div>',
-      '<div class="director-library" style="margin:18px 0"><h3>Character &amp; visual continuity bible</h3><p class="director-shot-meta">Describe recurring characters, locations, props, and visual rules. These notes are applied to every planned shot prompt; they do not generate reference images.</p><div class="director-grid"><div class="director-field"><label for="directorCharacters">CHARACTERS</label><textarea id="directorCharacters" maxlength="800" rows="3" placeholder="Mara: short dark hair, amber jacket, silver pendant…"></textarea></div><div class="director-field"><label for="directorLocations">LOCATIONS</label><textarea id="directorLocations" maxlength="800" rows="3" placeholder="Family restaurant: green tile, warm tungsten practicals…"></textarea></div><div class="director-field"><label for="directorProps">IMPORTANT PROPS</label><textarea id="directorProps" maxlength="800" rows="3" placeholder="Brass key, chipped blue mug, handwritten receipt…"></textarea></div><div class="director-field"><label for="directorContinuity">CONTINUITY RULES</label><textarea id="directorContinuity" maxlength="800" rows="3" placeholder="Keep wardrobe, time of day, screen direction, and prop placement consistent…"></textarea></div></div><div class="director-actions"><button id="directorApplyContinuity" class="director-btn" type="button">Apply continuity to all shots</button></div></div><div id="directorShots" class="director-shots" aria-live="polite"></div><div class="director-library"><h3>Prompt library</h3><p class="director-shot-meta">Save and reuse prompts on this device. No API keys or authentication tokens are stored here.</p>',
-      '<div class="director-actions"><input id="directorPromptName" maxlength="80" aria-label="Name for a saved prompt" placeholder="Prompt name, e.g. dramatic close-up" style="flex:1;min-width:180px;max-width:420px"><button id="directorSaveCurrentPrompt" class="director-btn" type="button">Save current generator prompt</button></div><div id="directorLibraryList" class="director-library-list"></div></div><p id="directorStatus" class="director-status" role="status" aria-live="polite"></p>'
+      '<div id="directorContinuityPanel" class="director-library"><h3>Character &amp; visual continuity bible</h3><p class="director-shot-meta">Describe recurring characters, locations, props, and visual rules. These notes are applied to every planned shot prompt; they do not generate reference images.</p><div class="director-grid"><div class="director-field"><label for="directorCharacters">CHARACTERS</label><textarea id="directorCharacters" maxlength="800" rows="3" placeholder="Mara: short dark hair, amber jacket, silver pendant…"></textarea></div><div class="director-field"><label for="directorLocations">LOCATIONS</label><textarea id="directorLocations" maxlength="800" rows="3" placeholder="Family restaurant: green tile, warm tungsten practicals…"></textarea></div><div class="director-field"><label for="directorProps">IMPORTANT PROPS</label><textarea id="directorProps" maxlength="800" rows="3" placeholder="Brass key, chipped blue mug, handwritten receipt…"></textarea></div><div class="director-field"><label for="directorContinuity">CONTINUITY RULES</label><textarea id="directorContinuity" maxlength="800" rows="3" placeholder="Keep wardrobe, time of day, screen direction, and prop placement consistent…"></textarea></div></div><div class="director-actions"><button id="directorApplyContinuity" class="director-btn" type="button">Apply continuity to all shots</button></div></div><div id="directorShots" class="director-shots" aria-live="polite"></div><div class="director-library"><h3>Prompt library</h3><p class="director-shot-meta">Save and reuse prompts on this device. No API keys or authentication tokens are stored here.</p>',
+      '<div class="director-actions"><input id="directorPromptName" maxlength="80" aria-label="Name for a saved prompt" placeholder="Prompt name, e.g. dramatic close-up"><button id="directorSaveCurrentPrompt" class="director-btn" type="button">Save current generator prompt</button></div><div id="directorLibraryList" class="director-library-list"></div></div><p id="directorStatus" class="director-status" role="status" aria-live="polite"></p>'
     ].join('');
     host.append(section);
     const restored = loadJson(KEY, {});
     if (restored && restored.version === 1) {
-      if (presets[restored.workflow]) state.workflow = restored.workflow;
+      if (Object.hasOwn(presets, restored.workflow)) state.workflow = restored.workflow;
       if (Array.isArray(restored.shots)) state.shots = restored.shots.filter(s => s && typeof s.id === 'string' && typeof s.prompt === 'string').slice(0, 40);
-      if ($('directorBrief')) $('directorBrief').value = clampText(restored.brief, 1200);
     }
     const savedPrompts = loadJson(PROMPT_KEY, []);
     state.prompts = (Array.isArray(savedPrompts) ? savedPrompts : []).filter(p => p && typeof p.id === 'string' && typeof p.prompt === 'string').slice(0, 100);
     $('directorWorkflowType').value = state.workflow;
-    const current = loadJson(KEY, {});
-    if (current && current.brief) $('directorBrief').value = clampText(current.brief, 1200);
-    if (current && current.style) $('directorStyle').value = clampText(current.style, 180);
-    if (current && current.ratio) $('directorRatio').value = current.ratio;
-    if (current && current.duration) $('directorDuration').value = String(current.duration);
-    ['directorCharacters', 'directorLocations', 'directorProps', 'directorContinuity'].forEach(id => { if (current && current[id.replace('director', '').toLowerCase()]) $(id).value = clampText(current[id.replace('director', '').toLowerCase()], 800); });
-    if (current && current.characters) $('directorCharacters').value = clampText(current.characters, 800);
-    if (current && current.locations) $('directorLocations').value = clampText(current.locations, 800);
-    if (current && current.props) $('directorProps').value = clampText(current.props, 800);
-    if (current && current.continuity) $('directorContinuity').value = clampText(current.continuity, 800);
+    $('directorProjectName').value = clampText(restored.projectName || $('projectName')?.value, 80);
+    $('directorBrief').value = clampText(restored.brief, 1200);
+    if (restored.style) $('directorStyle').value = clampText(restored.style, 180);
+    if (restored.ratio) $('directorRatio').value = restored.ratio;
+    if (restored.duration) $('directorDuration').value = String(restored.duration);
+    for (const [key, id] of continuityFields) $(id).value = clampText(restored[key], 800);
     renderShots(); renderLibrary();
     $('directorWorkflowType').addEventListener('change', () => { state.workflow = $('directorWorkflowType').value; persist(); });
-    ['directorBrief', 'directorStyle', 'directorRatio', 'directorDuration', 'directorCharacters', 'directorLocations', 'directorProps', 'directorContinuity'].forEach(id => {
+    ['directorProjectName', 'directorBrief', 'directorStyle', 'directorRatio', 'directorDuration', 'directorCharacters', 'directorLocations', 'directorProps', 'directorContinuity'].forEach(id => {
       $(id).addEventListener('input', persist); $(id).addEventListener('change', persist);
     });
     $('directorGeneratePlan').addEventListener('click', makeShotList);
@@ -229,7 +221,11 @@
     $('directorShots').addEventListener('input', (event) => {
       const target = event.target.closest('[data-action="edit-shot"]'); if (!target) return;
       const shot = state.shots.find(s => s.id === target.dataset.id);
-      if (shot) { shot.prompt = clampText(target.value, 2000); persist(); }
+      if (shot) {
+        shot.prompt = clampText(target.value, maxPromptLength);
+        shot.basePrompt = withoutContinuity(shot.prompt);
+        persist();
+      }
     });
     $('directorShots').addEventListener('click', (event) => {
       const button = event.target.closest('button[data-action]'); if (!button) return;
@@ -256,7 +252,6 @@
       if (button.dataset.action === 'use-library' && item) usePrompt(item.prompt);
       if (button.dataset.action === 'delete-library') { state.prompts = state.prompts.filter(p => p.id !== button.dataset.id); renderLibrary(); persist(); setStatus('Prompt removed from your local library.'); }
     });
-    $('projectName')?.addEventListener('change', persist);
     persist();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', injectPanel, { once: true });

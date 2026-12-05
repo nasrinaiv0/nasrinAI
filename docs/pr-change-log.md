@@ -1,3 +1,131 @@
+## Chat interruption and retry recovery — 2026-12-05
+
+- Distinguish a failed request from a detected offline state. Show actionable reply recovery in the chat and keep server status, error code, and retry hints stable. Retry reuses the saved turn where known and retains edit and voice options. The server restores the original slash skill or professional when regenerating a saved turn.
+- Added HTTP regressions for the unavailable reply and restored skills. Syntax and focused chat and skill tests are part of verification. No provider, retention, permissions, or database changes.
+
+## TypeScript runtime source baseline — 2026-12-05
+
+- Make TypeScript the editable source for executable Node, browser, script, and test files. Preserve existing runtime and deployment paths as generated artifacts. Generate the existing strict browser assets separately. Gate tests on source parity and keep generated tests as the only test entry points.
+- Includes pinned development-only Node declarations. Preserve the current application and deployment contracts.
+
+## Add first-party coding workflows and full-stack verification — 2026-12-05
+
+- Added six NasrinAI coding workflows for websites, implementation, debugging, review, tests and migrations. The composer exposes slash commands, and Code selects a matching workflow for recognizable requests and continuations. The website workflow connects persistence, API routes and responsive UI in testable steps.
+- Reuse the existing authorized workspace, sandbox, model policy and budgets. A coding workflow that edits files and stops early gets one verification reminder. Sandbox command and browser checks resolve the workspace ref, and browser previews include the actual edited files.
+- Optional signed, comparable provider evidence can reorder the first choice among eligible paid coding routes. Live OpenRouter capabilities still determine tool compatibility. No live provider scores are bundled. The environment setting is optional, and no database changes are required.
+- The Node suite passed 1,397 tests with one skipped integration test. The browser build, secret scan and diff check passed. Regression tests cover premature model completion, stale refs, preview overlays and benchmark evidence integrity.
+
+## Discover the OpenRouter free chat pool for Quick Free — 2026-12-05
+
+- Quick Free and guest chat can route to newly listed OpenRouter `:free` models that support the request. The live catalog verifies additional IDs and leaves out models that cannot accept text chat, attachments, or tools as required. The built-in candidates remain available when discovery fails.
+- All OpenRouter attempts continue to require no-training routing. Existing request limits, paid-tier rules, and GPT-6 Luna and direct-provider fallback behavior remain in effect.
+- The routing regression exercises two newly listed free models and verifies that both requests deny training when the first returns a data-policy error. The full Node suite passed 1,393 tests and skipped one. No migrations or environment changes are required.
+
+## Require no-training routing on OpenRouter — 2026-12-05
+
+- NasrinAI sends `provider.data_collection: "deny"` on all OpenRouter inference requests, including free chat, web research, media generation, speech, transcription, decisions, embeddings and reranking. Existing provider preferences are respected within OpenRouter's data policy. An OpenRouter route without an eligible endpoint returns an availability error.
+- Retired the `OPENROUTER_DATA_COLLECTION` setting. Existing deployments automatically use the stricter policy after release. Updated the privacy notice to version `2026-12-05`. Provider data retention for other purposes remains subject to provider terms.
+- Verified against the public OpenRouter API schema. The Node suite passed 1,393 tests and skipped one. The browser build and secret scan passed. Tests used mock inference responses. No database or deployment configuration changes are required.
+
+## Agentic Intelligence 2.0: stop queued tool execution — 2026-12-05
+
+- Scope: `src/chat.js`, `src/tools/registry.js`, `test/tool-cancellation.test.js`, `test/browser-runner.test.js`. A cancelled turn could still dispatch tools after model completion or between validation and invocation. Pass the server-owned abort signal into the tool registry, check it before validation and immediately before dispatch, and stop further tool rounds and confirmation creation when cancelled. Already-started external operations cannot be assumed rolled back; no new permissions, automatic write authorization or retry semantics are introduced.
+- Superpowers red-green: two deterministic registry cancellation tests failed on frozen PR #743 (`fe31959a407a28e936f8efda67c438156adc9fa9`) and passed after repair; 39 focused tool/chat/router tests passed. Initial full suite caught one source-shape assertion in browser-runner; updated it to require both the existing server-owned conversation/deadline and abort signal. Focused compatibility tests passed (9/9); final full Node 22 suite 1,345 passed, 0 failed, 1 skipped. 35 Python tests passed; npm audit reported zero findings, secret scan, syntax and diff check passed.
+- PR #743 and #744 exact-head CI and previews passed. Re-ran frozen #744 Chromium layout fixture: 56/56 geometry checks, seven viewport sizes, eight panels; six fresh screenshots captured. Additional live app fixture measured composer widths 296/366/722/835/880/880/793px for 320/390/768/1024/1440/1280/844px viewports, 16px input text, 44px touch send buttons, 40px non-touch send buttons, zero page overflow. Image creation disabled in synthetic configuration, so attachment menu geometry not verified. No new frontend modifications in this PR.
+- Stacked draft targeting frozen #743, preserving #738, #739, #740, #743 and #744. Next architecture gates: persistent tenant-scoped checkpoints with retention and erasure semantics, durable idempotency keys for external side effects, recovery with explicit uncertain outcomes, bounded self-correction and evidence validation, existing memory/RAG isolation; do not claim those are implemented by this patch. Independent Claude review: investigate queued versus in-flight tool cancellation, concurrent groups, confirmation race, token/spend settlement, completion and streaming. No database, legal, production, dependency or deployment configuration changes; no merge/publication.
+
+## Cancel safely during provider spending reservation — 2026-12-05
+
+- Scope: `src/ai/router.js`, `test/router-reservation-cancellation.test.js`. On frozen PR #740 (`c4e7005c44175f80d1d2decff888528cacdd6959`), cancellation during asynchronous spend reservation could still invoke a provider. Recheck cancellation after reservation and before invocation, release only the unused hold using the existing spend hook, and record attempts only when invocation starts. Preserve earlier attempts and conservative accounting. A release failure leaves the hold intact and does not restart generation.
+- Superpowers red-green: two deterministic reservation race tests failed on the frozen parent and passed on candidate; 28 focused tests passed. Full isolated Node 22 regression: 1,343 passed, 0 failed, 1 skipped. Python service suite: 35 passed. npm audit reported zero findings, secret scan, syntax and diff checks passed. Synthetic providers and budget fixtures only; no live usage or production credentials.
+- This is a stacked draft targeting the frozen #740 branch, not main, to avoid duplicating its cancellation guard. No change to #738, #739 or #740 heads; no dependency, legal, schema or production configuration changes. Independent review: check reservation exceptions, release failure, completion/streaming races, token and spend settlement and tool-side-effect cancellation. Keep draft until exact-head CI and review; rollback by reverting the new PR after integration.
+
+## Stop cancelled chat requests before provider failover — 2026-12-05
+
+- Keep the Library retention test checking for the private excerpt while avoiding false matches on unrelated IDs and timestamps.
+- Scope: `src/ai/router.js` and `test/router-cancellation.test.js`. A cancelled request could reach provider invocation or retry another provider when a cancellation coincided with a retryable upstream failure. Check the abort signal before the invocation/reservation path and classify an upstream provider error as stopped when the request has been cancelled. Preserve conservative token accounting when an earlier provider attempt already occurred.
+- Superpowers red-green evidence on base `728ace37594f32e767c91a2cdc22e4a0143a5202`: two initial cancellation tests failed on the unchanged base; a third accounting regression failed on the intermediate patch and passed after correction. All 26 focused router/gateway/chat tests passed. Full Node 22 candidate regression: 1,336 passed, 0 failed, 1 skipped (1,337 total). Python service tests: 16 passed; dependency audit: zero reported vulnerabilities; repository secret scan and diff check passed.
+- PR #739 remains untouched at `b06cf0612d8a925b5dd254fd313704afb67d1327`; its database, application, dependency and documentation jobs passed and its exact-head Vercel preview was READY. Separate loopback fixture on that checkout captured settled sign-in screenshots at 320x568, 390x844, 768x1024 and 1280x640 with reduced motion enabled: no horizontal overflow, 48px input and button, 16px input text, and expected 503 auth_unavailable. Screenshot transfer was incomplete; pixel-level visual review remains pending. No real accounts or production credentials were used.
+- Main advanced during this work to `4ed561a590b3f693ca9b072e1a3a124e99765549`. The candidate was reapplied in an isolated worktree, preserving the upstream changelog and unchanged router/test blobs. Refreshed validation: 26 focused tests passed, 1,341 Node tests passed (0 failures, 1 skipped), 35 Python tests passed, JavaScript syntax, secret scan, dependency audit and diff check passed.
+- Preserve ordinary fallback, authorization, sensitive-data routing, provider eligibility, retry budgets and spend settlement. This is a narrow cancellation repair, not a full chat or frontend rewrite. Independent Claude review required: examine cancellation during spend reservation, provider completion and streaming, error normalization, attempt accounting, and subsequent fallback eligibility; compare frontend findings with PR #738 before implementing UI changes. No dependency, schema, policy, production configuration or release changes. Rollback: revert this PR. Keep draft until exact-head CI and independent review.
+
+## Unified User Dashboard & AI Workforce architecture — 2026-10-30
+
+- Added `docs/architecture/unified-user-dashboard-ai-workforce.md`: target architecture for `dashboard.nasrinai.com`, shared control/execution planes, user workspaces, versioned AI professions, declarative workflow runtime, metadata-driven CRM, Required Attention Center, recruitment workflow guardrails, preview/test/deploy lifecycle, metering/billing, security, implementation phases, and acceptance tests.
+- Updated `docs/CLAUDE_MASTER_PLAN_SUMMARY.md` and `docs/CLAUDE_MASTER_PLAN_INDEX.md` with scope, architecture decisions, status, naming risks, and next audit requirements.
+- Status: documentation only. No application code, database migrations, tests, deployments, or production behavior changed or verified.
+
+## Frontier Intelligence Phase 2 — 2026-12-05
+
+- Add opt-in shadow policy observer, signed held-out grading, timeout and identity checks, conservative ranking and offline verified Benchmark Lab. Two private local suites measured 80/80 tasks; no provider scores or production changes. Preserve prior PRs and existing policy, council, budget, artifacts and approval flows. Evidence and review gates: docs/frontier-intelligence.md.
+
+## Frontier benchmark integrity foundation — 2026-12-05
+
+- Extend existing benchmark with an unmeasured 14-area catalog and offline CLI. Reject malformed, inconsistent, duplicate and empty evidence without publishing invalid scores or deltas. Record baseline and review gates in docs/frontier-intelligence.md. No routing, UI, dependency, legal or database changes.
+
+## Browser TypeScript pilot: theme bootstrap - 2026-12-04
+
+- Move the early appearance script to `browser/theme.ts`. Keep the generated classic script at `public/theme.js` so existing HTML and Vercel CDN routes continue to load it. A malformed browser preference now leaves the other saved preferences intact.
+- Pin a dev-only TypeScript compiler and have `npm test` reject a stale generated asset. No runtime package, Node version, database, hosting configuration, authorization, secret, or data-policy change. Revert the PR to roll back.
+- Verified in a Node 22 Vercel Sandbox: strict browser build, two bootstrap regression tests, intentional stale output rejection, reproducible generated output, and zero npm audit findings. The malformed-storage test reproduced the bug against the old script. Full GitHub CI and preview checks are tracked by the draft PR.
+- **Navigation regression follow-up:** The first CI run caught a test that matched the old JavaScript source text. Verify the generated script in a browser-like JavaScript context so missing, false and string values keep the bar hidden, while a saved boolean true opts in. All eight local theme and navigation tests passed; refreshed PR CI covers the full suite.
+
+## Python web services and browser stability — 2026-12-04
+
+- Add opt-in Python page-preview metadata with a JavaScript fallback. Keep the public API and image validation in Node. Keep crawl and citation fallbacks local after a failed Python request.
+- Decode valid DOI escapes without aborting on unreadable bytes. Preserve available Crossref authors when an entry is empty. Move citation formatting and creative shortcuts to TypeScript, and handle incomplete dates and trailing hyphens in author initials.
+- Share path restoration between the Vercel function and Node server so the rewritten sign-in status and health routes reach the application in either entry point. Regression tests cover that route, the Python protocol, and the browser output. No database migrations are required.
+
+## Continuous Intelligence retrieval and quality gate — 2026-12-04
+
+- Apply the official HTTPS host allowlist before limiting public keyword candidates and skip private queries before contacting storage or the embedding provider.
+- Add offline scoring of complete answer bundles and block individual regressions, mismatched coverage, unsafe answers, and missing retrieval evidence. A local chat test verifies official excerpts reach the model with citations.
+- Persist a stage code for partial scheduled runs that previously showed no reason. No database schema change is required.
+
+## Artifacts: preview and run code in the chat — 2026-12-04
+
+- Owner request: NasrinAI can create advanced artifacts and run and preview code inside the chat.
+- Finished ```html/```svg blocks get **Preview** (a live page in the chat, Reload, Full screen, Download); ```js blocks get **Run** (console output); ```python blocks get **Run** through the server's existing isolated Vercel Sandbox (`POST /v1/code/run`, signed-in only, same hourly limit as the `run_code` tool). `public/artifact.js` (typed with `// @ts-check` + JSDoc), buttons in `public/format.js`, handler in `public/app.js`, styles in `public/app.css`.
+- Isolation: `public/artifact/frame.html` runs in `<iframe sandbox="allow-scripts">` (opaque origin: no cookies, storage, API or navigation) with its own `ARTIFACT_CSP` (`src/http/headers.js`, `vercel.json`): no network, forms, frames or external resources; only NasrinAI may frame it. JavaScript runs in a Worker and is stopped after 10 seconds. The app page keeps its strict policy; `frame-src` gained `'self'` to embed the frame, and the page policy no longer applies to `/artifact/`.
+- `src/ai/prompt.js`: asks for one complete, self-contained HTML document for pages/apps/demos (external resources are blocked) and never to claim code ran unless a tool ran it.
+- Privacy Notice updated (Run button; Preview/JS run stay in the browser) and version bumped to 2026-12-04 (`LEGAL_PRIVACY_VERSION`). Terms unchanged.
+- Tests: `test/artifacts.test.js` (7: buttons only on finished blocks, frame isolation rules, CSP contents, vercel.json/server header parity, `/v1/code/run` auth/validation/runner, prompt). Checked in Chromium: interactive HTML preview works, `document.cookie` → SecurityError, `fetch` blocked, JS console output, `while(true)` stopped after 10 s with the chat responsive, guest Python run → "Sign in to run code.", phone layout and full screen without overflow.
+- Docs: `docs/artifacts.md`, `CLAUDE.md`. Rollback: revert.
+
+## Warm welcome greeting and touch/Retry polish — 2026-12-04
+
+- Owner request: instead of "Hi, I'm Nasrin.", NasrinAI greets the person warmly and briefly. The welcome now says "Good morning." / "Good afternoon." / "Good evening." / "Hello, night owl." with "How can I help today?" (or "tonight?"), from the device's own clock (`greetingFor` / `renderGreeting` in `public/app.js`). It refreshes on every new chat and when the tab comes back. No name, location or other personal data is read or sent (the server only gives the browser the email address; a name greeting would need an owner decision). Without JavaScript the page says "Hello there."
+- `public/app.css`: Retry under a failed reply is a compact pill sized to its label (it was stretched across the whole column). On touch screens the reply actions (play, copy, share, save, details, regenerate) are 40×40px targets instead of 32×36px (36px on phones under 360px wide, so they stay on one row); mouse layouts keep the compact row.
+- Tests: `test/welcome-greeting.test.js` (greeting by hour for all 24 hours, short copy, no personal data in the greeting code, refresh on new chat/tab return; Retry and touch-target rules). Checked with Playwright at 1280×640 (light/dark), iPhone 13 and 320×640: no horizontal overflow, actions on one row, Retry 64×44px on phones. No server, data or legal change.
+
+## Fix: Python functions missing from Vercel builds — 2026-12-04
+
+- Found on production after #737 deployed: `/api/py/read_link` and `/api/py/cite` answered 404, and the build log had no Python step. #737 had replaced each file's top-level `class handler(BaseHTTPRequestHandler)` with `handler = make_handler(...)`, and Vercel only deploys a Python file that defines that class (or `app` / `def handler`) at the top level. The site kept working: Node fell back to the JavaScript reader and citations.
+- `api/py/read_link.py`, `api/py/cite.py`: the literal `class handler(BaseHTTPRequestHandler)` is back, delegating to `serve()` in `nasrinai_ai/endpoint.py` (which replaces `make_handler`). Behaviour is unchanged: secret gate, 8 KB limit, no logging, plain 500 without a trace.
+- Tests: `test/test_py_cite.py` now checks that every file in `api/py/` defines exactly one top-level `class handler(BaseHTTPRequestHandler)`, so this cannot regress; the no-trace 500 test uses a real handler class. Both handlers were also checked over HTTP locally (fail closed with 503 when no secret is set).
+- Verify after deploy: the build log shows "Compiling Python bytecode", and `/api/py/read_link` and `/api/py/cite` answer 401 without the secret. Rollback: revert (the JavaScript fallback keeps working either way).
+
+## Fix: whole API answering 404 on Vercel (framework preset) — 2026-12-04
+
+- Owner report: models, professions, chats, sign-in and other core functions do not work on nasrinai.com. Production evidence: `/v1/models` (and every `/v1/*` route) answers 404 on all deployments built since Vercel was reconnected to GitHub; the build log says "Using server.js as the root entrypoint". The project's Framework Preset is "Node", so Vercel runs `server.js` for every request and does not build `api/index.js`; the `/v1/*` rewrites to `/api/index?__path=…` then reach an app that does not know that path. The page itself (static `public/`) still loaded, which is why the site looked up but nothing worked. The same build also crashes on Preview, because `server.js` exits when its configuration is incomplete.
+- `vercel.json`: `"framework": null` selects the "Other" preset, as the app is built for (`docs/` and `api/index.js`: `public/` on the CDN, `api/index.js` and the other `api/` functions, Python functions under `api/py/`). It overrides the dashboard setting, so the preset cannot drift again.
+- Tests: `test/vercel.test.js` checks that `vercel.json` pins `framework: null` and keeps the `/v1/*` rewrite to `/api/index`.
+- Verify after deploy: the build log no longer says "Using server.js as the root entrypoint"; `/v1/models` answers 200 JSON on production; sign-in, chat and Professionals work. Rollback: revert (that restores the broken "Node" preset behaviour).
+
+## Fix: free-model 429s blocked the GPT-6 Luna fallback ("cannot answer right now") — 2026-12-04
+
+- Owner report (phone screenshot): "hi" → "NasrinAI cannot answer right now." Production logs for that turn: four Nemotron `:free` models were not in OpenRouter's live catalog (rejected locally, no request sent), then `google/gemma-4-26b-a4b-it:free` and `google/gemma-4-31b-it:free` answered 429. Two 429s marked the whole OpenRouter gateway unavailable for the turn, so the designed GPT-6 Luna fallback for free Quick (`quick-free-fallback`, "the backup for any task once every eligible free model has failed") was skipped and the turn failed.
+- `src/ai/policy.js`: a 429 where every attempted model is an OpenRouter `:free` variant is the free tier's own limit, not a gateway outage, so it no longer marks the gateway unavailable; the free pool is still exhausted and Luna is then tried. 429s on paid models, 401/403, 402 and 5xx keep the shared-outage rule unchanged.
+- Tests: `test/gateway-reliability.test.js` — free-model 429s reach the Luna fallback (failed before the fix); paid-model 429s still stop after two distinct models. All 11 existing gateway tests unchanged and passing.
+- Cost: Luna is a paid model; it runs only when every free model has failed, which is the behaviour already documented in `src/ai/policy.js` and the model registry. Rollback: revert.
+- Not changed here: the four Nemotron `:free` IDs in `src/config.js` are no longer in OpenRouter's live catalog (they fail locally at no cost); replacing them needs a live catalog check (the manual "Verify OpenRouter models" workflow).
+
+## Adaptive dialog dimensions for mobile, tablet and desktop — 2026-12-05
+
+- Scope: `public/app.css`, `scripts/qa-responsive-panels.mjs`, and synthetic screenshot evidence in `docs/evidence/responsive-panels/`. Replace fixed 26rem tablet/desktop dialog widths with shared responsive sizing tokens. Mobile retains bottom sheets; tablet uses 448px sign-in, 512px general dialogs and 576px library at 768px; desktop uses 480px, 608px and 704px respectively at 1440px. Limit tall settings/plans/history panels to the available dynamic viewport and use screen-appropriate spacing. Existing animation, reduced-motion behavior, markup, legal content and permissions are preserved.
+- Reproduced the original fixed widths and short-viewport overflow in real Chromium. After settling animations, baseline settings/plans extended below 1280x640 and 844x390; candidate passed 56 geometry checks across 7 viewports and 8 dialog types. Browser layout fixture blocks app.js to isolate HTML/CSS from asynchronous state; not a full interaction or live authentication test. Captured and inspected three settled sign-in screenshots (resized JPEG copies for evidence). No real accounts, data or external AI calls.
+- Rechecked against the TypeScript runtime baseline in Chromium and Playwright WebKit. The layout fixture isolates the shipped HTML and CSS. Signed-in dialog behavior and native Safari were outside this fixture. The QA script now has a canonical TypeScript source and retains its existing runner path.
+
 ## Video Studio continuity bible — 2026-10-30
 
 - Extended the Director & Shot Planner with editable character, location, important-prop, and continuity-rule notes.
@@ -21,6 +149,122 @@
 - Licensing note: the reference repository identifies as GPL-3.0-only. Adopt product concepts only; do not copy code, assets, branding, artwork, or workflows without an explicit licensing review.
 - No application code, tests, schema, migration, dependency, or runtime behavior changed in this PR. Initial Documentation Gate failed because this changelog entry was missing; the gate must be rerun on the resulting head.
 
+## Director styling and continuity release fixes — 2026-12-05
+
+- Load Director CSS as a same-origin stylesheet under the existing content security policy. Use CSS for responsive fields and respect reduced motion when moving to the generator.
+- Restore the local Director plan title and keep all continuity categories represented in bounded prompts. Include the full notes in the JSON export and preserve the original shot text when notes are cleared.
+- Restore visibility of Create, Timeline, and Export through the existing unified Studio navigation.
+- Maintain the Director browser module and its regression test in TypeScript. Chromium passed the normal workflow at 390px, 768px, and 1440px, including stylesheet CSP, keyboard action, reload persistence, a capped generator prompt, and full JSON export.
+
+## UI fixes: welcome screen, desktop header, consent dialog — 2026-12-04
+
+- Owner report (photo of nasrinai.com on a laptop): the message box covered "Hi, I'm Nasrin." Reproduced locally at 1280×640: the desktop composer was lifted a fixed 150px while the chat only reserved room for the composer itself.
+- `public/app.css`: the composer's lift is now one variable (`--dock-lift`, at most 150px on the welcome screen and 50px in a chat, less on short windows) and the chat reserves it too, so the greeting and the last reply are never under the composer; short desktop windows get a smaller hero. The desktop top bar keeps a minimum height, so the centred "Nasrin" title is no longer cut off at the window edge or drawn over the first message. Unlit model-meter bars have more contrast so the meter no longer looks like a broken icon. Rail links are never underlined (Studio was).
+- `public/index.html`: the desktop rail shows the Nasrin ball mark instead of a letter "N" (owner logo decision). The consent checkbox text is one wrapped line instead of three columns.
+- `public/app.js`: the Guest dialog's second line no longer repeats its title ("You're using NasrinAI as a Guest."). Legal and notice wording unchanged.
+- Guest dialog on short screens: wider sheet and higher start, so the checkbox and Continue fit at 1280×640 without scrolling.
+- Tests: `test/adaptive-desktop.test.js` now checks the lift contract (same 150px/50px maximums, chat reserves the lift, no fixed offsets left). Checked with Playwright at 1366×768, 1280×640, 390×844 and 320×640, light and dark; no horizontal overflow. No data, legal or server change.
+
+## Python AI services, phase 2a: citations — 2026-12-04
+
+- Owner request (continue the Python migration, `docs/python-ai.md`): the citation lookup (`src/web/cite.js`) now also runs as a Python function.
+- `nasrinai_ai/web/cite.py`: Python port that reads pages with the phase 1 SSRF-safe reader, parses publication tags and JSON-LD, and asks Crossref for DOI records; helpers reproduce the JavaScript value rules. `api/py/cite.py`: the internal function at `/api/py/cite`.
+- `nasrinai_ai/endpoint.py`: the shared fail-closed gate (Bearer `PY_AI_SECRET`, 8 KB body, JSON object) and HTTP handler, now used by both Python functions; an unexpected error answers a plain 500 without a trace. `api/py/read_link.py` uses it with unchanged behaviour (phase 1 tests unchanged and passing).
+- `src/web/py-ai.js` (`createPythonCite`), `src/web/cite.js` (`remote`), `src/config.js` (`PY_CITE`, address derived from `PY_AI_URL`), `src/main.js`: opt-in, after the Node rate limit; only a well-formed citation from Python is used, otherwise the JavaScript lookup answers. Injected test networks never go to Python.
+- Tests: `scripts/py-parity/cite.mjs` generates `test/fixtures/cite-parity.json` from the JavaScript parser (11 DOIs, 14 names, 16 pages, 5 Crossref records); `test/test_py_cite.py` (19 Python tests: parity, JavaScript value rules, lookup flow, Crossref client, endpoint gate, no-trace 500) and `test/py-ai-cite.test.js` (5 Node tests: parity, client, Python-first, fallback, config).
+- No new data collected or shared (same page/Crossref requests as before), no migration, no new packages; legal docs unchanged. Rollback: `PY_CITE=false`, or revert the PR.
+
+## Patch the transitive cross-spawn dependency — 2026-12-04
+
+- Refresh the locked `cross-spawn` package from `7.0.6` to `7.1.2` through the existing `execa` range. This addresses GitHub advisories `GHSA-ghv9-86vm-4v8m` and `GHSA-m6qr-m48x-3xhh`. `package.json` and the other lockfile records are preserved.
+- Local verification at the current production source revision reproduced the audit failure on the base lockfile. The candidate passed registry integrity comparison, `npm ci --ignore-scripts`, a byte-identical lockfile regeneration, and `npm audit --audit-level=high` with zero findings.
+- This branch changes no application code, credentials, production configuration, or migrations. GitHub CI remains the merge gate. Revert the update if install compatibility regresses. The production quota startup failure is tracked independently.
+
+## Python AI services, phase 1: link reader — 2026-12-04
+
+- Owner request: move NasrinAI's AI work to Python (skills, RAG, agents, crawl/fetch, research), keep auth, payments, NCC and Connect in JavaScript, and move the browser app to TypeScript later. Recorded in `docs/decisions/005-python-ai-services.md` (amends ADR-002 for Python services: standard library first, packages only by ADR). Plan and phases in `docs/python-ai.md`.
+- `nasrinai_ai/web/read_link.py` + `api/py/read_link.py`: Python link reader and same-site crawl as a Vercel Python function. It uses only the standard library and connects to the exact public address it checked. The endpoint needs `PY_AI_SECRET`; without it every request is refused.
+- `src/web/py-ai.js`, `src/web/read-link.js`, `src/config.js`, `src/main.js`: opt-in `PY_LINK_READER` (with `PY_AI_URL`, `PY_AI_SECRET`). When Python cannot answer, the JavaScript reader answers with the same checks. Off by default, so there is no behaviour change on deploy.
+- Fix found by the parity tests: the JavaScript URL check let `localhost.` (trailing dot) through. The connect-time address check still blocked it; the URL check now refuses it too.
+- Tests: `test/fixtures/read-link-parity.json` (generated from the JavaScript reader), `test/test_py_read_link.py` (16 Python tests: parity, DNS-rebinding pinning, redirects, size and type limits, crawl, endpoint auth), `test/py-ai-reader.test.js` (5 Node tests). CI runs the Python tests.
+- No schema migration, no new packages, no data-collection change (legal docs unchanged). Rollback: `PY_LINK_READER=false`, or revert the PR.
+
+## PR #732 — prevent spurious tool gating for numeric writing prompts — 2026-11-06
+
+- A/B live Vercel Sandbox test after #731: `Explain the role of the water cycle in fifteen words.` answered successfully, but `Explain the role of the water cycle in 15 words.` returned `ai_unavailable` (streamed HTTP 200 with a `start,error` sequence). This was not a cold-start issue: `MAY_NEED_TOOLS` matched **every digit**, making harmless numeric writing prompts tool-enabled and excluding the operational Cloudflare Workers AI backup (which does not support tools). Repeated provider model fallback alone could not resolve this capability mismatch.
+- `src/chat.js`: remove the unconditional `\d` trigger in `MAY_NEED_TOOLS` and replace it with a narrowly scoped arithmetic-expression matcher (for example `2 + 2` or `12 multiplied by 3`). Explicit tool intents (calculate, compute, time/date, conversions/units, searches, attachments, etc.) remain recognized. The deterministic logic engine still handles simple arithmetic before model routing.
+- `test/chat-numeric-tool-routing.test.js`: regression coverage for numeric prose not requiring tools, explicit tool intents, and successful numeric prose via a fake text-only non-tool-capable provider.
+- Security and compatibility: existing tool permissions, tool capability checks, sensitive-data rules, rate/token/USD controls, and tool confirmation remain enforced; this does not authorize new tools or providers. No schema migration, secrets, or environment changes.
+- Live production can still fail if all eligible providers fail, required data persistence is unavailable, or limits are reached; user-visible streaming error behavior remains explicit. First full CI identified an existing arithmetic tool-round test that depends on `2 + 2` enabling tools; the focused arithmetic expression match fixes that regression while keeping numeric writing text-only. The updated full CI, preview and multi-turn Vercel Sandbox live checks are required before release. Rollback by reverting PR #732.
+
+## PR #731 — Quick Free fallback on status-less upstream outages — 2026-11-06
+
+- Reproduced again after #730 on Vercel Sandbox, live production: one of six **fresh guest first replies** failed with streamed `ai_unavailable`; five succeeded. The failing trace contained multiple OpenRouter `unavailable` errors with **null HTTP status**, then HTTP 429s, while independently configured Cloudflare Workers AI was responding to subsequent requests.
+- `src/ai/policy.js`: prefer an existing, explicitly allowlisted independent free provider after **three distinct transient free-model failures** on OpenRouter, including status-less timeouts/unavailable/busy errors, or after **two confirmed 404/429 errors**. An isolated outage and two status-less failures keep healthy OpenRouter model failover available.
+- Does not extend free or paid entitlements, change sensitive-data routing, alter attachment/tool gates, bypass spend/token reservations, or remove the attempt/time budgets. No new credentials or database migrations.
+- Added two regression tests in `test/gateway-reliability.test.js` to cover status-less failures and healthy third-model behavior; previous tests remain. CI, Vercel Preview and post-merge first-turn stress tests required.
+- Rollback: revert PR #731; there is no data migration.
+
+## PR #730 — prioritize independent Quick Free fallback after repeated retired models — 2026-11-06
+
+- Live production smoke tests after #729 still showed a first streamed reply failing `ai_unavailable`, then two replies succeeding through Cloudflare Workers AI. Vercel logs showed six OpenRouter model failures, several HTTP 404s and HTTP 429s, before the user-facing failure. An eligible direct backup existed but was not reached on that turn.
+- `src/ai/policy.js`: after two distinct explicitly failed OpenRouter Quick Free model IDs with HTTP 404 or 429, choose a separately configured, allowlisted direct free provider ahead of remaining OpenRouter free models; if direct fallback fails, continue eligible remaining routes within existing attempt/time budgets. Do not prioritize direct on one isolated model failure or status-less adapter errors.
+- Retains Quick Free/paid restrictions, privacy, tool/attachment capability gates, spend reservations, and the existing hard failover wall clock. No database migrations, secret/config changes or new paid entitlements.
+- Regression tests added for repeated 404s triggering early direct failover and one isolated 404 preserving healthy same-provider routing. Updated the previous large-pool regression to expect earlier direct selection rather than spending every old static retry slot. CI and Preview required before merge, live post-deploy smoke gate.
+- Rollback: revert PR #730; no data migrations.
+
+## PR #729 — Quick Free live-pool failover budget regression — 2026-11-06
+
+- Reproduced on production after PR #728: one streamed user request returned `ai_unavailable` after OpenRouter reported model 404s and rate limits, while the next request succeeded with an independently configured direct Cloudflare Workers AI model. Required provider credentials and budget settings were not changed.
+- `src/ai/policy.js`: size Quick Free's bounded failover allowance from the **actual eligible distinct candidate pool**, including verified live-listed free OpenRouter models and separately allowlisted direct free providers. Previously `ROUTE_LEVEL_n` and a small static cap could stop retries before the independent backup was reached.
+- Preserves Quick Free and paid-tier entitlements, private-data and tool capability gates, shared USD reservations, caller token allowance, explicit Stop, and the existing wall-clock failover deadline. It does not create new paid routes or make unavailable providers work.
+- Added a regression test that simulates six unavailable OpenRouter free models with a short configured static route, and verifies one independent allowed provider can answer after the static retry limit. Full CI, Vercel preview, and post-merge live smoke tests required before release.
+- No migration or environment-variable change. Rollback: revert PR #729; no data rollback.
+
+## Chat response resilience: optional dependency failures — 2026-11-06
+
+- Chat now isolates failures from auxiliary knowledge, memory, Library, previous-chat and community context retrieval. A single failed optional source no longer aborts an otherwise answerable chat; it is logged with a safe source/kind label, without user content. Knowledge-only business tenants still fail closed when their required business-knowledge lookup fails.
+- Per-link read failures and optional site crawl failures return a clear unavailable-data marker and do not invent fetched sources. Optional storage retention sweep failures do not block message creation.
+- A successfully saved assistant reply is returned even when memory consolidation, web-answer archiving, or guest learning fails. User messages and replies still require successful persistence; quotas, per-provider USD reservations, authentication and plan checks remain mandatory.
+- Files: `src/chat.js`, test-only `test/helpers.js`, `test/chat-resilience.test.js`, `docs/chat.md`, `docs/pr-change-log.md`. Added five end-to-end regression cases for context, post-save hooks, archive, failed links, and retention cleanup. Full CI and preview tests must pass before merge.
+- No schema migration or new production secrets. Roll back this PR if optional source availability reporting regresses; never bypass required private tenant knowledge. Remaining limitation: if every eligible AI provider fails or mandatory database writes/usage allowance checks fail, the chat still returns a clear error and allows retry.
+
+## PR #727 — chat gateway failover and pinned engineering skills — 2026-11-06
+
+- **Implementation commit `4e4bd18b4553222f78179e14cedf470ec56e33e2`:** `src/ai/policy.js` now stops retrying OpenRouter models after an upstream 401/403 or two distinct-model failures in the same 402, 429 or 5xx class within a chat turn. Status-less transient failures stay model-specific. It moves to independently configured and eligible direct providers; HTTP 400/404 remains model-specific. The bounded Quick failover attempt budget now accounts for configured independent free candidates.
+- **User impact:** Fewer stalled/failed replies when OpenRouter has an account or shared gateway problem. No new models, secrets, paid entitlements, or external access are granted. Missing or unconfigured independent fallbacks still produce an explicit retryable failure rather than a fabricated answer.
+- **Development skills:** Added 27 stable engineering/productivity skill packages to `.agents/skills`, pinned to `mattpocock/skills@4ae2317`, retaining MIT attribution and references. Experimental/deprecated content excluded. These are coding-agent instructions, not website runtime tools or new chat-user privileges; reviewed third-party instructions should be treated as untrusted data.
+- **Tests:** Six route regression tests included (four original scenarios passed 4/4 in Vercel Sandbox before this follow-up; the fifth and the full suite require fresh validation). Earlier CI exposed two fallback regressions, corrected by keeping status-less errors model-specific; full recheck pending. Previous four tests with imports from main (`node --test test/gateway-reliability.test.js`); syntax checks passed. Live production smoke verification passed 4/4 streaming replies on the previous production build, not the PR build. Full GitHub CI, deployment preview and post-merge production smoke test remain required release gates.
+- **Security and operations:** Existing tenant, tier, privacy, budget and token controls remain in force; no database migration, production configuration change, or credential rotation. New status-only warning metadata excludes prompts and secrets. Risk: fallback choice after shared gateway errors. Rollback: revert PR #727; no data rollback needed.
+- **Documentation follow-up commit:** This entry and `docs/routing.md` clarify the behavior and distinguish development-agent skills from product runtime capabilities.
+
+## Cost-optimized coding pipeline: merge #719 fixes, finite security bounds — 2026-10-31
+
+- Merged the updated #719 (finite Vercel-configured security bounds, adapter fixes, MOVO route fix, explicit test limits) into this branch; conflicts resolved in `src/chat.js`, `src/config.js`, `test/helpers.js`.
+- `src/config.js`: retired `AI_MAX_REPLY_TOKENS` reader removed (per-level route limits are authoritative); `.env.example` no longer suggests disabling shared input guards.
+- `test/coding-pipeline.test.js`: flag off by default, stage budget cannot drop the independent review, flag-off coding chat makes exactly one model call.
+- `src/chat.js` parses (`node --check`); `npm test` passes locally except the FFmpeg test that needs the binary. The pipeline stays OFF (`CODING_PIPELINE_ENABLED=false`); release gates in `docs/CLAUDE_HANDOFF_COST_OPTIMIZED_CODING_PIPELINE.md` still apply.
+
+## Safety-first USD budget enforcement — 2026-10-31
+
+- `AI_BUDGET_*` settings (Vercel), required in production; per-call holds in the shared ledger (migration 025) before every paid model attempt, settled to provider-reported cost; free models hold nothing; request ceiling toggle never disables daily/weekly/monthly limits; `budget_unavailable` vs `budget_reached`.
+- Files: `src/config.js`, `src/main.js`, `src/chat.js`, `src/ai/{policy,router,budget,provider-billing}.js`, `.env.example`, `docs/audits/USD_BUDGET_ENFORCEMENT_SAFETY_PLAN.md`. Tests: `test/usd-budget.test.js`; production config fixtures updated.
+
+## Vercel-owned limits: keep security bounds finite, fix adapters and tests — 2026-10-31
+
+- `src/config.js` + `src/http/app.js`: request-body, message and history limits are set in Vercel (`JSON_MAX_BODY_BYTES`, `MESSAGE_MAX_CHARS`, `AI_HISTORY_CHARS`) but always stay finite: blank or invalid keeps the safe default with a warning. Before, every JSON route without its own limit accepted unlimited bodies. The limits are read before the warnings list is frozen (an invalid value no longer crashes start-up).
+- `ROUTE_LEVEL_n_HISTORY_CHARS` 0 = the shared `AI_HISTORY_CHARS`; reply caps 0 = no application cap.
+- `FILE_REPLY_MIN_TOKENS` and `PLANNING_COUNCIL_MAX_TOKENS_PER_CALL` are parsed in `src/config.js` (no `process.env` reads in `src/chat.js`).
+- Adapters: OpenAI omits `max_completion_tokens` when no cap is set (no `NaN`); Anthropic sends `ANTHROPIC_MAX_TOKENS` (required by its API) when no cap is set.
+- Includes the MOVO route fix (#724). Tests: explicit Vercel-style limits in `test/helpers.js` and `test/routing.test.js`; new config and adapter tests; OpenRouter test updated for the operator-set limit.
+
+## Fix MOVO GPT-6 Luna route and test-config speech default — 2026-10-31
+
+- `src/ai/policy.js`: MOVO-scoped requests keep the approved `openai/gpt-6-luna` route for any caller plan (it was added only for free Quick and then dropped by later ranking, so every MOVO request failed with 503); still fails closed when Luna is unavailable.
+- `src/config.js`: the default speech engine is OpenRouter only when an OpenRouter key is set and `AI_PROVIDER` is not `fake` (test configs with a key no longer fail to load).
+- Fixes the `main` test failure from #718. Tests: `test/chat.test.js`, `test/routing.test.js`.
+
+- MOVO scoped server chat: pass validated `movoScoped` into routing policy; pin to OpenRouter `openai/gpt-6-luna`; fail closed if unavailable; add routing regression coverage. Live credential and production scope/model verification remain release gates.
 ## Multitasking: parallel tools, up to 4 pictures at once, up to 10 files per reply — 2026-10-30
 
 - `src/chat.js`: independent read-only tools asked for in one step run at the same time (up to 4); edits, memory writes and Confirm tools stay sequential and ordered; results keep the model's order; a failed check wins for the repair loop. `src/github/runner.js`: overlapping runs of one chat get their own sandbox.
@@ -3062,3 +3306,43 @@ The original test used over-escaped regular expressions. The test is being simpl
 - Corrected the Owner Command Center automation navigation label from `Automation (NCC)` to `Automation & Jobs` and the Search/Traffic-adjacent automation mini-report label from `Automation (NCC)` to `Automation`.
 - Scope is limited to OCC presentation labels in `src/owner-console.js` and `public/owner-console.js`. Actual NCC (Nasrin Client Connect) links, routes, API identifiers, and product features are intentionally unchanged.
 - UI source correction committed on `fix/occ-automation-label-2026-10-30`. Production deployment and browser verification remain pending; do not claim the hosted screenshot is fixed until deployed and checked.
+
+
+## AI reply limits: Vercel as single configuration source — 2026-10-31
+
+- Removed application fallback/default reply-token values from the OpenAI, Anthropic, local, Cohere, Cloudflare Workers AI, and OpenRouter chat adapters. Removed OpenRouter's application-level 32,768 token clamp; OpenRouter/provider/model maximums remain authoritative.
+- Replaced fixed routing-level reply token ceilings (700/1000/1600/2400/3200) with Vercel-configured `ROUTE_LEVEL_1_MAX_REPLY_TOKENS` through `ROUTE_LEVEL_5_MAX_REPLY_TOKENS`. Removed the fixed 800 default and 8,000 maximum from `AI_MAX_REPLY_TOKENS`; global reply/message/history settings accept operator-configured whole numbers without those code-level bounds.
+- Added Vercel-backed `ROUTE_LEVEL_n_HISTORY_CHARS` settings and `FILE_REPLY_MIN_TOKENS`; cleared the corresponding defaults in `.env.example`.
+- Added a fail-closed policy response when no valid reply token budget is supplied to a model call. Subscription token reservations, tier authorization, provider/model output limits, context limits, and request timeouts remain independent safeguards.
+- Implementation PR #719, branch `chore/vercel-source-of-truth-ai-limits`. CI and preview/production verification are not yet complete; no production deployment is claimed.
+
+
+## MOVO financial chat: direct OpenAI with GPT-6 Luna failover — 2026-10-31
+
+- Constrain MOVO-scoped financial requests to direct OpenAI first and the explicitly approved `openai/gpt-6-luna` model through OpenRouter as the only fallback. If neither approved route is available, fail closed; do not send MOVO financial context to Gemini or unrelated models.
+- Add `MOVO_OPENAI_MODEL` configuration, defaulting to the configured NasrinAI OpenAI model or `gpt-4o-mini` when applicable, and include OpenRouter only when its API key is configured.
+- Replace the MOVO routing regression test with cases for direct OpenAI success, OpenRouter failover, missing OpenAI key, and both approved routes unavailable.
+- Implementation commits: `a1c7eec22d9fd76d3bf9c953c94462099ec184b9` (policy restriction), `247307ca01f680ebdc7adf8b5adef2be1fae4687` (route configuration), `3aef1760ebba14adb29413b86364cd8910c0a810` (routing tests).
+- Validation at entry creation: CI test, database, dependency audit, syntax, and secret checks passed on implementation commit `3aef1760ebba14adb29413b86364cd8910c0a810`. Documentation Gate failed because this changelog entry was missing; rerun required after this fix. Production behavior has not been verified.
+
+
+## Clone Spreadsheets dashboard documentation — 2026-10-31
+
+- Added the Clone Spreadsheets dashboard specification covering workbook/sheet UX, safe formula handling, import/export, templates, and automated projections of AI Receptionist activities, leads, bookings, orders/sales, and verified transaction events.
+- Integrated the initiative into `docs/CLAUDE_MASTER_PLAN_INDEX.md` and `docs/CLAUDE_MASTER_PLAN_SUMMARY.md`, and recorded scope/status/verification boundaries in `docs/audits/CLONE_SPREADSHEETS_ROADMAP_INTEGRATION_2026-10-31.md`.
+- Security and integrity requirements include tenant-scoped RLS, server-side authorization, PII minimization, idempotent event ingestion, retries/replay/reconciliation, formula-injection protection, and keeping MOVO financial data isolated by default.
+- This is documentation only: spreadsheet runtime implementation, database/RLS integration, event capture, UI, and production behavior are not implemented or verified by this change.
+- PR #726, branch `docs/clone-spreadsheets-dashboard-upgrade`. CI passed on the documentation commit; the Documentation Gate failed because this required changelog entry was absent. This entry addresses that gate failure; rerun CI to verify.
+
+## Reconcile the historical audit ledger with main — 2026-12-05
+
+- Preserve the current release summary and restore the October audit as dated evidence. Repair relative links to the archived check records. Documentation only.
+
+## Monitoring checkpoint — 2026-10-30 15:08 Asia/Manila
+
+- Reconciled the central audit ledger with main after merges #713 (coding workspace/time guard), #714 (batched commands and sandbox reuse), and #715 (parallel read-only tools, up to four pictures, up to ten file blocks).
+- Exact-head CI and Documentation Gates passed for all three merged PRs; main push CI #41012161842 passed. Full test totals were 1,287/1,286 pass/0 fail/1 skipped for #713; 1,294/1,293/0/1 for #714; and 1,297/1,296/0/1 for #715.
+- Production deployment dpl_HiEJFRKoymqDcVX2PMN88GmCtBqY is READY at main SHA 85db3be07e8fa895a835fa7736e2de8ea07b9ed5; root, app.js and creative-intent.js return HTTP 200. This is static delivery evidence, not authenticated feature QA.
+- PR #716 adds a planning-only Video Studio adoption backlog with explicit GPL-3.0-only licensing precautions and tenant/project isolation acceptance criteria. Its initial Documentation Gate failed for a missing changelog entry; commit bfc83e87e47e142c5d93096013ade2d4e635958d added the entry, and corrected-head CI #41018566624 plus Documentation Gate #41018566645 passed.
+- Rate-limit hardening remains open: src/tools/agent.js limited() returns true when store.rateHit is absent. Supported stores implement the method, so this is a defense-in-depth gap, not a demonstrated production exploit.
+- Ledger branch refresh is documentation-only; PR #712 remains open/draft and exact-head validation is required after the current-main reconciliation.

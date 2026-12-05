@@ -252,3 +252,44 @@ Changes in this follow-up:
 - Corrected the Owner Command Center automation navigation label from `Automation (NCC)` to `Automation & Jobs` and the Search/Traffic-adjacent automation mini-report label from `Automation (NCC)` to `Automation`.
 - Scope is limited to OCC presentation labels in `src/owner-console.js` and `public/owner-console.js`. Actual NCC (Nasrin Client Connect) links, routes, API identifiers, and product features are intentionally unchanged.
 - UI source correction committed on `fix/occ-automation-label-2026-10-30`. Production deployment and browser verification remain pending; do not claim the hosted screenshot is fixed until deployed and checked.
+
+
+## Clone Spreadsheets dashboard module — requirements documented; runtime not verified (2026-10-31)
+
+- **Specification:** [Clone Spreadsheets dashboard upgrade](architecture/clone-spreadsheets-dashboard-upgrade.md); tracking entry: [Master Plan Index](CLAUDE_MASTER_PLAN_INDEX.md).
+- **PR:** [#726 — docs: specify Clone Spreadsheets dashboard upgrade](https://github.com/nasrinaiv0/nasrinAI/pull/726). Documentation-only scope; do not infer app implementation or production readiness from this PR.
+- **Product scope:** dedicated dashboard spreadsheet workspace with multi-sheet grid, safe formulas, import/export, business templates, and permissioned AI query/update/report tools. Automatically project receptionist activity, leads, bookings, sales/orders, and verified payment events without replacing canonical source records.
+- **Security/data boundaries:** reuse existing NasrinAI auth/Supabase conventions after audit; enforce tenant RLS and server-side authorization; prevent formula injection/resource exhaustion; minimize customer PII; preserve product isolation and keep MOVO financial data separate by default.
+- **Reliability requirements:** stable source IDs, idempotent upserts, durable event/outbox pattern where feasible, bounded retries, dead-letter tracking, controlled replay, reconciliation, and visible sync status.
+- **Implementation order:** (0) audit current dashboard routes, schema, RLS, canonical entities, and event hooks; (1) secure workbook foundation; (2) grid/templates/import/export; (3) event capture/recovery; (4) AI tools/reporting; (5) full regression/security/deployment verification.
+- **Current status:** requirements and acceptance criteria documented. Existing architecture audit, application code, migrations, feature tests, CI result for PR #726, deployment, and production behavior are **not verified** by this change. No claim that the feature is implemented or live.
+- **Next action:** implementation must start with Phase 0 evidence and update this running record, the index, detailed spec, and change log at each meaningful milestone. Include exact files/routes/schema/policies, migration reconciliation, test commands/results, deployment evidence, remaining gaps, and status labels: Implemented / Partially implemented / Not implemented / Not verified.
+
+
+## Clone Spreadsheets dashboard module — documented, runtime not verified (2026-10-31)
+
+- Specification: docs/architecture/clone-spreadsheets-dashboard-upgrade.md; PR #726 is documentation-only.
+- Scope: dashboard spreadsheet workbooks/grid, safe formulas and import/export, business templates, and permissioned AI query/update/report tools. Project receptionist activities, leads, bookings, sales/orders, and verified transaction events without replacing canonical records.
+- Guardrails: audit existing routes/schema/RLS/event hooks first; enforce tenant isolation and server authorization; protect imported/exported data; minimize PII; keep MOVO financial data isolated by default.
+- Reliability: stable source IDs, idempotent upserts, durable event delivery where feasible, bounded retries, failed-event visibility, controlled replay, and reconciliation.
+- Phases: audit; secure workbook foundation; spreadsheet workflows; event capture/recovery; AI tools/reports; production verification.
+- Status: requirements documented. Application code, migrations, feature tests, CI result, deployment, and production behavior are not verified by this change. Do not claim the feature is live. Implementation must start with Phase 0 audit and record exact evidence and remaining gaps.
+
+
+## Unified User Dashboard & AI Workforce architecture — 2026-10-30
+
+**Status: Architecture documented; implementation not started/verified by this documentation change.** Target document: [unified-user-dashboard-ai-workforce.md](architecture/unified-user-dashboard-ai-workforce.md).
+
+- Scope: `dashboard.nasrinai.com`, user workspaces for NasrinAI, MOVO, NasrinAI Connect, NasrinAI Code, NasrinAI Studio, NasrinAI Cloud, NasrinAI Receptionist, NasrinAI Client Connect, Library, Projects, AI Workforce Builder, and CRM & Business Operations.
+- Architecture decision: use a shared experience shell, control plane (identity/authorization, entitlements, projects, versioned agent/workflow configuration, integrations, budgets), and execution/data plane (existing orchestrator, tool broker, bounded workflow workers, CRM service, usage/billing, observability). Reuse current Node.js/Vercel, Supabase, auth, orchestrator, and metering where verified; no framework rewrite or duplicate foundational services by default.
+- AI professions are versioned configurations, not separate foundation models or privileged identities. Tool calls are authorized server-side. Lifecycle: draft → validate → test → review → stage → approve → deploy → monitor/rollback.
+- CRM uses a metadata-driven grid and shared record service, not a hardcoded schema per profession. Required Attention must be based on real events/rules and deduplicate alerts.
+- Recruitment example covers approved-source research, source provenance, job-related evidence, deduplication, recruiter review, and constrained outreach; no access-control bypass or automated final hiring decisions.
+- Safety gates: tenant/project isolation, RLS/grants review, API key hashing/revocation/scopes, sandboxed code, bounded async jobs, idempotent side effects and billing, server-enforced quotas, preview isolation, approval for consequential actions, privacy/retention controls, sanitized audit logs.
+- Implementation phases: repository/schema audit; dashboard foundation; projects/configuration registry; AI Workforce Builder; workflow runtime + CRM; product/API integrations; usage/billing; production readiness.
+- Naming risk to resolve during audit: existing docs distinguish NasrinAI Connect (website/widget integrations) from NCC/Nasrin Client Connect (CRM/client management/automation). Do not silently rename or merge these products.
+- Validation: documentation-only change. No code, migrations, production configuration, tests, deployment, or feature completion verified by this change. Audit repository contracts and existing schema before implementation.
+
+## Historical audit ledger
+
+The [master change ledger](engineering/MASTER_CHANGE_LEDGER.md) preserves the dated October 30 monitoring and release evidence.

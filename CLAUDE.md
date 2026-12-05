@@ -44,7 +44,7 @@ NasrinAI is a standalone general-purpose AI assistant, not a food-ordering or de
    customer data. Never claim "unhackable", "100% secure" or "compliant".
 6. **Legal/business facts are the owner's**: use `[REQUIRES INPUT]`-style
    placeholders, never make up business name, address, prices or policies.
-7. **Zero runtime dependencies** (ADR-002): Node 22 built-ins only. Sole exception: the coding sandbox's two pinned packages (`@vercel/sandbox`, `@agent-browser/sandbox`), loaded on demand; `package-lock.json` is committed.
+7. **Zero runtime dependencies** (ADR-002): Node 22 built-ins only; Python AI services use the standard library unless an ADR-005 line approves a package. Sole exception: the coding sandbox's two pinned packages (`@vercel/sandbox`, `@agent-browser/sandbox`), loaded on demand; `package-lock.json` is committed.
 8. **Minimal replies** (owner's request, to save tokens): a few lines only —
    what changed, exact owner steps if any, what is needed. No summaries,
    tables or explanations unless asked. Put the effort into correct, tested
@@ -59,6 +59,8 @@ NasrinAI is a standalone general-purpose AI assistant, not a food-ordering or de
    version makes signed-in users accept again.
 
 ## Commands
+
+Author executable code in TypeScript or Python. For existing JavaScript runtime paths, edit the corresponding source under `typescript/runtime/` or `browser/`, then run `npm run build:typescript`. `npm test` verifies that the committed runtime artifacts match their sources.
 
 ```bash
 npm test                    # all server tests (node --test), must stay green
@@ -88,6 +90,8 @@ push and PR. Vercel builds a preview for every PR.
   (levels 1–5), `logic.js` (tier 0, no model), `policy.js`, and `provider-billing.js`.
   Production model billing comes from providers; `pricing.js` + `config/model-prices.json`
   remain for legacy offline tooling only. See `docs/routing.md`.
+- `nasrinai_ai/` + `api/py/` — Python AI services (ADR-005, `docs/python-ai.md`): phase 1 link reader (`PY_LINK_READER`), phase 2a citations (`PY_CITE`), each opt-in with a JavaScript fallback; parity fixtures from `scripts/py-parity/`.
+- Artifacts — Preview (HTML/SVG) and Run (JavaScript in the browser, Python in the sandbox via `POST /v1/code/run`) on code blocks; isolated offline frame `public/artifact/frame.html` with its own `ARTIFACT_CSP` (`docs/artifacts.md`).
 - `src/web/` — SSRF-safe link reader and web search (`docs/web.md`); `cite.js` + `public/cite.js` — citations, facts only, 7 styles (`docs/citations.md`).
 - `src/images.js`, `src/ai/image.js` — pictures: tiers (`IMAGE_TIER_n_*`), Gemini / GPT Image / OpenRouter; provider billing with plan/rate limits.
 - `src/ai/professions.js`, `src/ai/professional.js` — Professional AI registry and orchestrator (`docs/professional.md`).
@@ -242,3 +246,13 @@ The staging test requires distinct Vercel environment variables for the staging 
 ## Unified platform engineering scope — 2026-10-23
 
 The production-quality engineering rules apply to the entire platform, not only Video Studio: **Chat, Code, Video Studio, and shared services**. Use `docs/architecture/unified-platform-engineering.md` as the cross-surface acceptance contract. For any change, identify every affected surface, reuse shared auth/tier/quota/privacy/orchestration services, test all affected consumers, and report only verified test/CI/Preview/deployment results. Studio must not be treated as a separate app or quality bar; Code must use the approved isolated runner for execution; Chat must preserve answer-first behavior and route model inference through the configured shared policy. Keep this contract synchronized with the implementation and changelog.
+
+
+## Cost-optimized autonomous coding pipeline — 2026-10-31
+
+- Branch: `feature/cost-optimized-coding-pipeline`, stacked on #719 reply-budget configuration.
+- Stages: plan → implementation proposal → test design → independent review → optional Ultra premium review → existing isolated workspace/Sandbox → evidence-backed test-fix-retest → explicitly user-confirmed PR.
+- All model calls use current policy, server-side entitlements, permitted route ranges, token reservation/settlement and provider usage telemetry. Never accept prompt/client-supplied model IDs or entitlement overrides.
+- Models propose; workspace tools edit; isolated sandbox executes. No autonomous merge or deploy authority.
+- Keep `CODING_PIPELINE_ENABLED=false` until Preview, exact-head CI, entitlement/privacy/accounting tests, secret scan and empirical cost/quality benchmark pass. Savings must be measured from actual provider billing.
+- Detailed design/status: `docs/MULTI_MODEL_PLANNING_COUNCIL.md`.

@@ -142,7 +142,8 @@ test('library in chat: matching parts as data, only the person’s own, only whi
     assert.equal(convResp.status, 200);
     const conv = await convResp.json();
     assert.ok(JSON.stringify(conv).includes('how much is my rent'));
-    assert.equal(JSON.stringify(conv).includes('12000'), false);
+    // An ID or timestamp can contain the amount by coincidence. Check the private excerpt.
+    assert.equal(JSON.stringify(conv).includes('Rent is 12000 pesos'), false);
     prefs = {};
     // Ordinary conversation never pulls in the Library, even when words match.
     await send(url, '/v1/library', 'POST', USER_TOKEN, { title: 'Hello', text: 'Hello again! How can I help you today?', kind: 'reply' });

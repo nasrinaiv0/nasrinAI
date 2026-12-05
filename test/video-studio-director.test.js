@@ -50,3 +50,12 @@ test('Director prompt entry points reuse the existing Video Studio prompt field'
   assert.match(js, /dispatchEvent\(new Event\('input'/);
   assert.match(js, /press Generate scene when ready/);
 });
+
+test('Director loads its layout from a CSP-compatible stylesheet', async () => {
+  const html = await readFile(new URL('../public/video-studio.html', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../public/video-studio-director.css', import.meta.url), 'utf8');
+  const js = await readFile(new URL('../public/video-studio-director.js', import.meta.url), 'utf8');
+  assert.match(html, /rel="stylesheet" href="\/video-studio-director\.css"/);
+  assert.match(css, /@media \(max-width: 700px\)/);
+  assert.doesNotMatch(js, /createElement\(['"]style|style="|el\(['"]style/);
+});
