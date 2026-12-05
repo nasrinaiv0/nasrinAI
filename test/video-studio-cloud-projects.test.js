@@ -37,4 +37,3 @@ test('Video Studio cloud projects use authenticated CRUD APIs and preserve local
   assert.match(migration, /revoke all .* from anon, authenticated/i);
   assert.match(migration, /octet_length\(document::text\) <= 1000000/i);
 });
-

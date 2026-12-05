@@ -3,6 +3,30 @@
 - Distinguish a failed request from a detected offline state. Show actionable reply recovery in the chat and keep server status, error code, and retry hints stable. Retry reuses the saved turn where known and retains edit and voice options. The server restores the original slash skill or professional when regenerating a saved turn.
 - Added HTTP regressions for the unavailable reply and restored skills. Syntax and focused chat and skill tests are part of verification. No provider, retention, permissions, or database changes.
 
+## TypeScript runtime source baseline — 2026-12-05
+
+- Make TypeScript the editable source for executable Node, browser, script, and test files. Preserve existing runtime and deployment paths as generated artifacts. Generate the existing strict browser assets separately. Gate tests on source parity and keep generated tests as the only test entry points.
+- Includes pinned development-only Node declarations. Preserve the current application and deployment contracts.
+
+## Add first-party coding workflows and full-stack verification — 2026-12-05
+
+- Added six NasrinAI coding workflows for websites, implementation, debugging, review, tests and migrations. The composer exposes slash commands, and Code selects a matching workflow for recognizable requests and continuations. The website workflow connects persistence, API routes and responsive UI in testable steps.
+- Reuse the existing authorized workspace, sandbox, model policy and budgets. A coding workflow that edits files and stops early gets one verification reminder. Sandbox command and browser checks resolve the workspace ref, and browser previews include the actual edited files.
+- Optional signed, comparable provider evidence can reorder the first choice among eligible paid coding routes. Live OpenRouter capabilities still determine tool compatibility. No live provider scores are bundled. The environment setting is optional, and no database changes are required.
+- The Node suite passed 1,397 tests with one skipped integration test. The browser build, secret scan and diff check passed. Regression tests cover premature model completion, stale refs, preview overlays and benchmark evidence integrity.
+
+## Discover the OpenRouter free chat pool for Quick Free — 2026-12-05
+
+- Quick Free and guest chat can route to newly listed OpenRouter `:free` models that support the request. The live catalog verifies additional IDs and leaves out models that cannot accept text chat, attachments, or tools as required. The built-in candidates remain available when discovery fails.
+- All OpenRouter attempts continue to require no-training routing. Existing request limits, paid-tier rules, and GPT-6 Luna and direct-provider fallback behavior remain in effect.
+- The routing regression exercises two newly listed free models and verifies that both requests deny training when the first returns a data-policy error. The full Node suite passed 1,393 tests and skipped one. No migrations or environment changes are required.
+
+## Require no-training routing on OpenRouter — 2026-12-05
+
+- NasrinAI sends `provider.data_collection: "deny"` on all OpenRouter inference requests, including free chat, web research, media generation, speech, transcription, decisions, embeddings and reranking. Existing provider preferences are respected within OpenRouter's data policy. An OpenRouter route without an eligible endpoint returns an availability error.
+- Retired the `OPENROUTER_DATA_COLLECTION` setting. Existing deployments automatically use the stricter policy after release. Updated the privacy notice to version `2026-12-05`. Provider data retention for other purposes remains subject to provider terms.
+- Verified against the public OpenRouter API schema. The Node suite passed 1,393 tests and skipped one. The browser build and secret scan passed. Tests used mock inference responses. No database or deployment configuration changes are required.
+
 ## Agentic Intelligence 2.0: stop queued tool execution — 2026-12-05
 
 - Scope: `src/chat.js`, `src/tools/registry.js`, `test/tool-cancellation.test.js`, `test/browser-runner.test.js`. A cancelled turn could still dispatch tools after model completion or between validation and invocation. Pass the server-owned abort signal into the tool registry, check it before validation and immediately before dispatch, and stop further tool rounds and confirmation creation when cancelled. Already-started external operations cannot be assumed rolled back; no new permissions, automatic write authorization or retry semantics are introduced.
