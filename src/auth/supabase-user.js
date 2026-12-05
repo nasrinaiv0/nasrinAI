@@ -28,7 +28,7 @@ export function createSupabaseUserVerifier({ url, publishableKey, fetchImpl = fe
     if (!resp.ok) throw new HttpError(503, 'auth_unavailable', 'Sign-in is temporarily unavailable. Please try again shortly.');
 
     const data = await resp.json().catch(() => null);
-    if (!data || typeof data.id !== 'string') return null;
+    if (!data || typeof data.id !== 'string') throw new HttpError(503, 'auth_unavailable', 'Sign-in is temporarily unavailable. Please try again shortly.');
     const user = { id: data.id, email: typeof data.email === 'string' ? data.email.trim().toLowerCase() : '', prefs: readPrefs(data.user_metadata) };
 
     if (cache.size >= maxEntries) cache.delete(cache.keys().next().value);

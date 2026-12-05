@@ -102,7 +102,11 @@ export function createSupabaseAuth({ url, publishableKey, fetchImpl = fetch, tim
     // Rotates the refresh token. Null when it is no longer valid.
     async refresh(refreshToken) {
       const r = await call('token?grant_type=refresh_token', { refresh_token: refreshToken });
-      if (r.ok) return session(r.data);
+      if (r.ok) {
+        const s = session(r.data);
+        if (!s) throw unavailable();
+        return s;
+      }
       // Only definitive token rejection statuses mean the session is dead.
       // Every other response (rate limit, timeout, gateway error, or unexpected
       // status) is transient and must not trigger sign-out or cookie deletion.
