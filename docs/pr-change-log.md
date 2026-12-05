@@ -4,6 +4,16 @@
 - Add offline scoring of complete answer bundles and block individual regressions, mismatched coverage, unsafe answers, and missing retrieval evidence. A local chat test verifies official excerpts reach the model with citations.
 - Persist a stage code for partial scheduled runs that previously showed no reason. No database schema change is required.
 
+## Artifacts: preview and run code in the chat — 2026-12-04
+
+- Owner request: NasrinAI can create advanced artifacts and run and preview code inside the chat.
+- Finished ```html/```svg blocks get **Preview** (a live page in the chat, Reload, Full screen, Download); ```js blocks get **Run** (console output); ```python blocks get **Run** through the server's existing isolated Vercel Sandbox (`POST /v1/code/run`, signed-in only, same hourly limit as the `run_code` tool). `public/artifact.js` (typed with `// @ts-check` + JSDoc), buttons in `public/format.js`, handler in `public/app.js`, styles in `public/app.css`.
+- Isolation: `public/artifact/frame.html` runs in `<iframe sandbox="allow-scripts">` (opaque origin: no cookies, storage, API or navigation) with its own `ARTIFACT_CSP` (`src/http/headers.js`, `vercel.json`): no network, forms, frames or external resources; only NasrinAI may frame it. JavaScript runs in a Worker and is stopped after 10 seconds. The app page keeps its strict policy; `frame-src` gained `'self'` to embed the frame, and the page policy no longer applies to `/artifact/`.
+- `src/ai/prompt.js`: asks for one complete, self-contained HTML document for pages/apps/demos (external resources are blocked) and never to claim code ran unless a tool ran it.
+- Privacy Notice updated (Run button; Preview/JS run stay in the browser) and version bumped to 2026-12-04 (`LEGAL_PRIVACY_VERSION`). Terms unchanged.
+- Tests: `test/artifacts.test.js` (7: buttons only on finished blocks, frame isolation rules, CSP contents, vercel.json/server header parity, `/v1/code/run` auth/validation/runner, prompt). Checked in Chromium: interactive HTML preview works, `document.cookie` → SecurityError, `fetch` blocked, JS console output, `while(true)` stopped after 10 s with the chat responsive, guest Python run → "Sign in to run code.", phone layout and full screen without overflow.
+- Docs: `docs/artifacts.md`, `CLAUDE.md`. Rollback: revert.
+
 ## Warm welcome greeting and touch/Retry polish — 2026-12-04
 
 - Owner request: instead of "Hi, I'm Nasrin.", NasrinAI greets the person warmly and briefly. The welcome now says "Good morning." / "Good afternoon." / "Good evening." / "Hello, night owl." with "How can I help today?" (or "tonight?"), from the device's own clock (`greetingFor` / `renderGreeting` in `public/app.js`). It refreshes on every new chat and when the tab comes back. No name, location or other personal data is read or sent (the server only gives the browser the email address; a name greeting would need an owner decision). Without JavaScript the page says "Hello there."
