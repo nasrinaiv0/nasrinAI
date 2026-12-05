@@ -104,6 +104,9 @@ export function createRouter({ providers, config, logger, now = () => Date.now()
   async function generateOnce(req, attempts) {
     const spec = req.route || defaultSpec;
     const disableFallback = req.disableFallback === true;
+    if (req.evaluationIdentity === true && (!disableFallback || !req.route || !providers[spec.provider])) {
+      throw new ProviderError('config', 'Exact evaluation route unavailable');
+    }
     const key = providers[spec.provider] ? spec.provider : keys[0];
     const attachments = req.attachments || [];
 

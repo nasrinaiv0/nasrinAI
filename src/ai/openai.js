@@ -75,7 +75,7 @@ export function createOpenAIProvider({
     model,
     capabilities: () => ({ local: false, dataLeavesServer: true, tools: true }),
 
-    async generate({ system, messages, model: chosen, reasoningEffort: effortOverride, attachments = [], tools = null, maxTokens, signal, onText }) {
+    async generate({ system, messages, model: chosen, reasoningEffort: effortOverride, attachments = [], tools = null, maxTokens, signal, onText, evaluationIdentity = false }) {
       const useModel = chosen || model;
       const reasoning = isReasoningModel(useModel);
       const effort = effortOverride || reasoningEffort;
@@ -98,7 +98,8 @@ export function createOpenAIProvider({
       if (Number.isSafeInteger(maxTokens) && maxTokens > 0) body.max_completion_tokens = reasoning ? Math.max(maxTokens, thinking) : maxTokens;
       if (tools?.length) body.tools = tools;
       if (reasoning && effort) body.reasoning_effort = effort;
-      if (!reasoning && temperature !== null) body.temperature = temperature;
+      if (!reasoning && evaluationIdentity === true) body.temperature = 0;
+      else if (!reasoning && temperature !== null) body.temperature = temperature;
       // Streaming: only for plain answers (tool calls are read whole).
       const streaming = typeof onText === 'function' && !tools?.length;
       if (streaming) { body.stream = true; body.stream_options = { include_usage: true }; }
@@ -139,6 +140,7 @@ export function createOpenAIProvider({
         outputTokens: Number(data?.usage?.completion_tokens) || 0,
         finishReason: choice?.finish_reason || 'unknown',
         ...((typeof data?.id === 'string' && data.id) || resp.headers?.get?.('x-request-id') ? { providerRequestId: (typeof data?.id === 'string' && data.id ? data.id : resp.headers.get('x-request-id')) } : {}),
+        ...(evaluationIdentity === true ? { reportedModel: typeof data?.model === 'string' ? data.model : null, reportedUsage: { inputTokens: data?.usage?.prompt_tokens, outputTokens: data?.usage?.completion_tokens } } : {}),
         model: useModel
       };
     },

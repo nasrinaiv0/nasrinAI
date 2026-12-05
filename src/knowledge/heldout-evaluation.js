@@ -12,17 +12,24 @@ const contextValid = r => identityValid(r.identity) && id(r.task) && id(r.tier)
   && ['provider','local-deterministic','fixture'].includes(r.kind) && int(r.at,0,8640000000000000)
   && int(r.timeoutMs,10,10000) && int(r.deadlineMs,10,120000);
 
-export async function runHeldoutEvaluation({suite,identity,tier,paidQuick,profile,revision,now=Date.now(),kind='fixture',runCandidate,privateKey,timeoutMs=10000,deadlineMs=60000}) {
-  const base={version:VERSION,identity:{provider:identity?.provider,model:identity?.model,effort:identity?.effort??null},
-    tier,paidQuick,profile,revision,task:suite?.task,kind,at:now,timeoutMs,deadlineMs};
-  if(!contextValid(base)||!id(suite?.version)||suite.split!=='heldout'||!Array.isArray(suite.cases)
-    || !int(suite.cases.length,1,200)||typeof runCandidate!=='function'||privateKey?.asymmetricKeyType!=='ed25519') throw Error('invalid evaluation configuration');
+export function prepareHeldoutSuite(suite) {
+  if(!id(suite?.version)||!id(suite.task)||suite.split!=='heldout'||!Array.isArray(suite.cases)
+    ||!int(suite.cases.length,1,200)) throw Error('invalid heldout suite');
   const cases=Array.from(suite.cases,c=>{
     if(!id(c?.id)||!canonical(c.prompt)||!canonical(c.expected)) throw Error('invalid heldout case');
     return {id:c.id,prompt:c.prompt,expected:c.expected.trim()};
   });
   if(new Set(cases.map(c=>c.id)).size!==cases.length||new Set(cases.map(c=>c.prompt.trim())).size!==cases.length) throw Error('duplicate heldout case');
   const digest=createHash('sha256').update(JSON.stringify({version:suite.version,task:suite.task,split:suite.split,cases})).digest('hex');
+  return {cases,digest};
+}
+
+export async function runHeldoutEvaluation({suite,identity,tier,paidQuick,profile,revision,now=Date.now(),kind='fixture',runCandidate,privateKey,timeoutMs=10000,deadlineMs=60000}) {
+  const base={version:VERSION,identity:{provider:identity?.provider,model:identity?.model,effort:identity?.effort??null},
+    tier,paidQuick,profile,revision,task:suite?.task,kind,at:now,timeoutMs,deadlineMs};
+  if(!contextValid(base)||!id(suite?.version)||suite.split!=='heldout'||!Array.isArray(suite.cases)
+    || !int(suite.cases.length,1,200)||typeof runCandidate!=='function'||privateKey?.asymmetricKeyType!=='ed25519') throw Error('invalid evaluation configuration');
+  const {cases,digest}=prepareHeldoutSuite(suite);
   let passed=0,invalid=0,repairs=0,infra=0;
   const end=performance.now()+deadlineMs;
   // A non-cooperative executor may ignore its signal. Stop issuing calls on
@@ -74,4 +81,11 @@ export function verifyHeldoutReport(envelope,publicKey) {
       ||!verify(null,Buffer.from(key(r)),publicKey,Buffer.from(envelope.signature,'base64'))) return null;
     return Object.freeze({...r,identity:Object.freeze({...r.identity})});
   } catch { return null; }
+}
+
+// Conservative Wilson intervals. Nonoverlap is a heuristic, not proof of superiority.
+export function wilsonInterval(passed,n) {
+  const z=1.96,p=passed/n,d=1+z*z/n;
+  const c=(p+z*z/(2*n))/d,h=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/d;
+  return [c-h,c+h];
 }

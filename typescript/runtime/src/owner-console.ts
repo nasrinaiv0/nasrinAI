@@ -3,6 +3,7 @@ import { isIP } from 'node:net';
 import { API_CSP, PAGE_CSP, sendJson } from './http/headers.js';
 import { ownerCatalogStatus } from './ai/owner-model-catalog.js';
 import { fetchDirectProviderBilling } from './ai/provider-cost-reconciliation.js';
+import { createOwnerFrontierStore, evidencePublicKey } from './knowledge/frontier-owner-evidence.js';
 import { createGoogleSearchAnalytics } from './owner-google-search-analytics.js';
 
 const SESSION_COOKIE = 'nasrin_owner';
@@ -228,7 +229,8 @@ const panels = {
 
 function jsonError(res, head = false) { sendNotFound(res, head); }
 
-export function createOwnerConsole({ config, verifyUser, store = null, limiter = null, clientIp = () => '', now = () => Date.now(), logger = null, fetchImpl = globalThis.fetch, openrouterManagementKey = '', openrouterApiKey = '', googleSearchAnalytics = createGoogleSearchAnalytics({ fetchImpl }) }) {
+export function createOwnerConsole({ config, verifyUser, store = null, limiter = null, clientIp = () => '', now = () => Date.now(), logger = null, fetchImpl = globalThis.fetch, openrouterManagementKey = '', openrouterApiKey = '', googleSearchAnalytics = createGoogleSearchAnalytics({ fetchImpl }), frontierPublicKey = null, frontierPreviousPublicKeys = [], frontierRevokedFingerprints = [] }) {
+  const frontier = createOwnerFrontierStore({store,publicKey:evidencePublicKey(frontierPublicKey),previousPublicKeys:frontierPreviousPublicKeys,revokedFingerprints:frontierRevokedFingerprints,now});
   async function usageSince(since) {
     if (typeof store?.request !== 'function') return null;
     try {
@@ -420,6 +422,7 @@ export function createOwnerConsole({ config, verifyUser, store = null, limiter =
     const incidentWrite = req.method === 'POST' && (incidentCollectionPath || Boolean(incidentAction));
     const reconciliationWrite = req.method === 'POST' && pathname === '/owner/api/openrouter-billing/reconcile';
     const apiKeyRevoke = /^\/owner\/api\/api-keys\/([0-9a-f]{12})\/revoke$/.exec(pathname);
+    const frontierWrite = req.method === 'POST' && pathname === '/owner/api/frontier-evidence';
     const apiKeyWrite = req.method === 'POST' && (pathname === '/owner/api/api-keys' || Boolean(apiKeyRevoke));
     if (!ownerPath && !bootstrapPath && !reservedOwnerApi) return false;
 
@@ -474,7 +477,7 @@ export function createOwnerConsole({ config, verifyUser, store = null, limiter =
       return true;
     }
 
-    if (req.method !== 'GET' && req.method !== 'HEAD' && !(pathname === '/owner/api/session' && req.method === 'DELETE') && !incidentWrite && !communityWrite && !workflowWrite && !reconciliationWrite && !apiKeyWrite) {
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !(pathname === '/owner/api/session' && req.method === 'DELETE') && !incidentWrite && !communityWrite && !workflowWrite && !reconciliationWrite && !apiKeyWrite && !frontierWrite) {
       sendNotFound(res, req.method === 'HEAD'); return true;
     }
     const allowlist = allowedRequest(req, config, clientIp);
@@ -483,6 +486,30 @@ export function createOwnerConsole({ config, verifyUser, store = null, limiter =
       sendNotFound(res, req.method === 'HEAD'); return true;
     }
     if (!(await rateAllowed(req))) { sendNotFound(res, req.method === 'HEAD'); return true; }
+
+    if (pathname === '/owner/api/frontier-evidence') {
+      if (frontierWrite && (!trustedSameOrigin(req) || String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase() !== 'application/json')) {
+        sendNotFound(res); return true;
+      }
+      try {
+        if (!frontierWrite) {
+          sendJson(res,200,await frontier.list(session.sub)); return true;
+        }
+        let body;
+        try { body = await readOwnerJson(req,20000); } catch {
+          sendJson(res,400,{error:{code:'invalid_evidence',message:'Invalid evidence envelope.'}}); return true;
+        }
+        if (body.confirm !== 'IMPORT' || Object.keys(body).length !== 2) {
+          sendJson(res,400,{error:{code:'confirmation_required',message:'Explicit evidence import confirmation required.'}}); return true;
+        }
+        const result=await frontier.save(session.sub,body.evidence);
+        const status={saved:201,duplicate:409,invalid:400,not_configured:503}[result] || 503;
+        sendJson(res,status,{status:result}); return true;
+      } catch {
+        logger?.warn?.('frontier evidence source unavailable',{source:'owner_frontier_evidence'});
+        sendJson(res,503,{error:{code:'frontier_unavailable',message:'Benchmark evidence storage is unavailable.'}}); return true;
+      }
+    }
 
     if (pathname === '/owner/api/google-search-analytics' && (req.method === 'GET' || req.method === 'HEAD')) {
       const url = new URL(req.url, 'http://local');

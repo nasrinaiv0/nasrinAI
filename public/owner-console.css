@@ -206,3 +206,23 @@ body{background:radial-gradient(1100px 520px at 85% -12%,color-mix(in srgb,var(-
 :root[data-theme=light] body,:root[data-theme=light]{--line:#e3e6ee}
 @media(max-width:1020px){body{background-attachment:scroll}}
 .key-reveal{display:grid;gap:10px;margin:14px 0;padding:14px 16px;border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));border-radius:12px;background:color-mix(in srgb,var(--warn) 9%,var(--surface))}.key-reveal code{display:block;padding:10px 12px;border-radius:8px;background:var(--surface-2);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9rem;overflow-wrap:anywhere;user-select:all}.key-reveal .btn{justify-self:start}
+
+/* Frontier Lab inherits the Owner Command Center theme and density. */
+.frontier-lab{display:grid;gap:12px;min-width:0}
+.frontier-tools,.frontier-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:clamp(12px,2vw,20px);min-width:0}
+.frontier-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.frontier-file{min-width:0;max-width:100%;flex:1 1 210px}
+.frontier-file::file-selector-button{border:0;border-radius:8px;padding:10px 12px;background:var(--surface-3);color:var(--text);margin-right:8px;cursor:pointer}
+.frontier-confirm{display:flex;align-items:center;gap:8px;min-height:44px}
+.frontier-confirm input{width:20px;height:20px;accent-color:var(--accent);flex:none}
+.frontier-tools .btn{min-height:44px}
+.frontier-tools .btn:disabled{opacity:.48;cursor:not-allowed}
+.frontier-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;align-items:start}
+.frontier-card{display:grid;gap:7px;overflow-wrap:anywhere}
+.frontier-card h3,.frontier-card p{margin:0}
+.frontier-card .frontier-score{font-size:clamp(24px,4vw,34px);line-height:1.2;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+.frontier-card details{border-top:1px solid var(--line);margin-top:5px;padding-top:4px}
+.frontier-card summary{min-height:44px;display:list-item;padding-block:12px;cursor:pointer;font-weight:600}
+.frontier-card .frontier-provenance{font-size:.85rem;overflow-wrap:anywhere;margin:6px 0}
+@media(prefers-reduced-motion:no-preference){.frontier-card{transition:border-color .18s ease}.frontier-card:focus-within{border-color:var(--accent)}}
+@media(max-width:540px){.frontier-tools{align-items:stretch;flex-direction:column}.frontier-file{flex:auto;width:100%}.frontier-tools .btn{width:100%}}

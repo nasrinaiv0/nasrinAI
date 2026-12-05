@@ -8,6 +8,11 @@
 - Make TypeScript the editable source for executable Node, browser, script, and test files. Preserve existing runtime and deployment paths as generated artifacts. Generate the existing strict browser assets separately. Gate tests on source parity and keep generated tests as the only test entry points.
 - Includes pinned development-only Node declarations. Preserve the current application and deployment contracts.
 
+## Reserve distinct migration versions for Frontier evidence — 2026-12-05
+
+- Assign versions 089 through 091 to the pending owner evidence, retention, and claim attestation migrations. The workflow stack reserves 086 through 088. Update the corresponding SQL and concurrency test paths.
+- Maintain the changed Node, browser and evaluation code in TypeScript. Preserve existing signed coding evidence and frontend verification on main. Production migration, trusted-operator isolation, and paid provider evidence still require acceptance.
+
 ## Add first-party coding workflows and full-stack verification — 2026-12-05
 
 - Added six NasrinAI coding workflows for websites, implementation, debugging, review, tests and migrations. The composer exposes slash commands, and Code selects a matching workflow for recognizable requests and continuations. The website workflow connects persistence, API routes and responsive UI in testable steps.
@@ -32,6 +37,22 @@
 - NasrinAI sends `provider.data_collection: "deny"` on all OpenRouter inference requests, including free chat, web research, media generation, speech, transcription, decisions, embeddings and reranking. Existing provider preferences are respected within OpenRouter's data policy. An OpenRouter route without an eligible endpoint returns an availability error.
 - Retired the `OPENROUTER_DATA_COLLECTION` setting. Existing deployments automatically use the stricter policy after release. Updated the privacy notice to version `2026-12-05`. Provider data retention for other purposes remains subject to provider terms.
 - Verified against the public OpenRouter API schema. The Node suite passed 1,393 tests and skipped one. The browser build and secret scan passed. Tests used mock inference responses. No database or deployment configuration changes are required.
+
+## Frontier local Auth fixture scan correction — 2026-12-05
+
+- Reproduce exact-head CI secret-scan false positive on runtime-generated fictional signup credential. Construct the JSON request with generated values; preserve the strict scanner and all authentication checks. No credential literal, production change or paid call.
+
+## Frontier final trust acceptance — 2026-12-05
+
+- PR #764 parent e91c13a: fixed local evaluator chroot/PID/network isolation, explicit signer revocation and offline signed spend observation validation. Added owner authorization design and real local Auth/PostgREST acceptance harness. Eight isolation probes, PostgreSQL suite and six responsive checks passed. Paid execution remains hard-disabled; account-specific spend and live signing remain gated. See docs/frontier-intelligence.md. No production changes.
+
+## Frontier trust boundary hardening — 2026-12-05
+
+- PR #764 parent 943c7dfa: close provider execution/admission pending isolation and spending ceilings; add atomic claim RPC, retention, historical key verification, local network namespace runner and duplicate-import reset. Draft migrations 090 and 091. Full scratch database suite, 32-way replay and six authenticated Chromium checks plus rechecks passed. No production changes. See docs/frontier-intelligence.md for limitations and gates.
+
+## Frontier Phase 3 recovery — 2026-12-05
+
+- Reconcile on main 8e0e7157, preserve upstream cancellation and prior PRs. Add signed controlled evaluation approval, strict provider identity and existing spend ledger integration; draft migration 089, owner-only signed evidence import and responsive Benchmark Lab. No paid calls or production changes. PostgreSQL suite and six Chromium device/theme checks passed. Scope and release gates: docs/frontier-intelligence.md.
 
 ## Agentic Intelligence 2.0: stop queued tool execution — 2026-12-05
 
