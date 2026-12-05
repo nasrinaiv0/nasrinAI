@@ -1,3 +1,9 @@
+## Frontier frontend coding and browser acceptance — 2026-12-05
+
+- Guide Code toward clear visual hierarchy, reusable CSS, useful states, keyboard and touch accessibility, responsive layouts, and reduced-motion alternatives. Include frontend acceptance in the existing coding pipeline's test-design stage.
+- Render current coding-workspace files and an optional unified diff before isolated tests. Reject a mismatched workspace ref and stop on a rejected patch. Add tablet, same-origin preview paths, theme and reduced-motion emulation, and explicit browser layout evidence. Existing sandbox network boundaries and repository permissions still apply.
+- The public Chromium fixture passed all 84 checks across 12 profiles. The negative controls exposed deliberate overflow, missing keyboard focus, and unwanted reduced-motion animation. Focused coding and browser-runner regressions passed. Live hosted browser runs and provider-generated frontend scores remain unverified. No database, dependency, or routing policy changes.
+
 ## Agentic Intelligence 2.0: stop queued tool execution — 2026-12-05
 
 - Scope: `src/chat.js`, `src/tools/registry.js`, `test/tool-cancellation.test.js`, `test/browser-runner.test.js`. A cancelled turn could still dispatch tools after model completion or between validation and invocation. Pass the server-owned abort signal into the tool registry, check it before validation and immediately before dispatch, and stop further tool rounds and confirmation creation when cancelled. Already-started external operations cannot be assumed rolled back; no new permissions, automatic write authorization or retry semantics are introduced.

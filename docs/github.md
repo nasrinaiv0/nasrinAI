@@ -164,13 +164,16 @@ render and test a signed-in person's own connected repository, then show
 them what it looks like, the way a developer would.
 
 1. **App sandbox** (Vercel Sandbox, disposable): the archive is checked
-   (same limits as the runner), extracted, dependencies installed from the
+   and extracted. The current chat workspace edits and an optional cumulative
+   unified `patch` are applied before dependencies are installed from the
    npm registry only with lifecycle scripts off, then the network is closed,
    the person's one allowlisted test command runs and the preview server
    starts on a temporary sandbox address.
 2. **Browser sandbox** (`@agent-browser/sandbox`, booted from a prepared
    snapshot): may reach only that preview address. It sets a desktop
-   (1280×800) or phone (390×844) viewport, opens the page, reads the title
+   (1280×800), tablet (768×1024), or phone (390×844) viewport. The caller can
+   choose a same-origin path such as `/settings`, a theme, and reduced motion.
+   It opens the page, reads the title
    and accessibility snapshot, records a short scroll-through video (WebM,
    needs ffmpeg in the snapshot; skipped if it cannot record) and takes a
    JPEG screenshot.
@@ -181,7 +184,14 @@ them what it looks like, the way a developer would.
    (owner-checked, no video plan needed). Only the chat server can attach
    them: tools marked `media: true`, with the chat id passed by the server,
    never by the model. The model gets only small text (exit code, trimmed
-   output, title, snapshot).
+   output, title, snapshot, and measured viewport, horizontal overflow, and
+   media preferences). `browser.profile_verified` says whether the browser
+   confirmed the requested viewport and preferences. Test status is recorded
+   separately. Use the project's browser tests for interaction and visual acceptance.
+
+Workspace edits are rendered against their recorded branch or commit. A
+conflicting ref or a rejected patch stops before testing or preview. The result
+records how many edited files were applied and whether a patch was applied.
 
 Limits: 3 runs per person per hour; the tool's own time limit is 90 s;
 screenshot ≤ 1.5 MB, recording ≤ 6 MB. It never deploys, pushes or merges.

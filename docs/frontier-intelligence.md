@@ -114,3 +114,29 @@ failure classifications, accessibility and offline status. Independent Claude
 review is prepared, not obtained. Production integration, provider benchmark
 execution, persistent Owner Console Lab and advanced task graphs remain pending.
 No merge, production migration or publication.
+
+## Frontend coding and browser acceptance
+
+Code now asks for a clear visual hierarchy, reusable styles and components,
+coherent loading, empty, error and success states, effective keyboard and
+touch controls, and motion that respects `prefers-reduced-motion`. The isolated
+[browser tool](github.md#browser-render-test-screenshot-and-recording) renders
+current workspace edits and an optional cumulative diff. It reports measured
+viewport, overflow, and appearance settings separately from the test exit code.
+
+Run the credential-free frontend reference suite with Chromium available:
+
+```sh
+AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium npm exec --yes --package=agent-browser@0.39.1 -- node scripts/eval/run-frontier-ui.js
+```
+
+The reference fixture runs seven checks on each of twelve profiles. Profiles
+cover phone, tablet, and desktop in light and dark mode, with standard and
+reduced motion. They check measured viewport and responsive layout, theme,
+headings and empty-state content, keyboard interaction and visible focus,
+touch target size and contrast, and motion duration. A deliberate regression
+control injects overflow, removes the focus outline, and ignores reduced
+motion. The run fails if those regressions escape detection. The reported
+fraction covers this public reference fixture, never feeds shadow routing,
+and carries no provider result. Evaluating generated UI requires independently
+graded held-out tasks and the existing authorized evidence workflow.

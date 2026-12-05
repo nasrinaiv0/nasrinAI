@@ -947,7 +947,7 @@ export function createChat({ budget = null, conversations, limiter, uploads = nu
           const testPlan = await runStage({
             name: 'test_design',
             task: 'analysis',
-            system: 'Design functional, regression, boundary, authorization, privacy and security-negative tests. Do not claim commands ran.',
+            system: 'Design functional, regression, boundary, authorization, privacy and security-negative tests. For UI tasks, include real browser checks across phone, tablet, and desktop for keyboard operation, overflow, visible states, and reduced motion. Do not claim commands ran.',
             payload: `Task:\n${typed}\n\nPlan:\n${planText}\n\nImplementation:\n${implementation}`
           });
           const review = await runStage({
