@@ -719,11 +719,11 @@
     return err;
   }
 
-  // fetch, but a dropped connection becomes a plain message (never the
-  // browser's raw error text).
+  // A failed fetch does not tell us whether the device lost internet access.
   async function net(url, init = {}) {
-    try { return await fetch(url, { ...init, credentials: 'same-origin' }); } catch {
-      throw Object.assign(new Error('You seem to be offline. Check your connection and try again.'), { code: 'offline' });
+    try { return await fetch(url, { ...init, credentials: 'same-origin' }); } catch (err) {
+      if (init.signal?.aborted) throw err;
+      throw Object.assign(new Error('The connection to NasrinAI was interrupted. Retry to continue.'), { code: 'connection_interrupted' });
     }
   }
 
@@ -2937,16 +2937,11 @@
   async function askStream(body, { onStart, onDelta, onReset, onAudio, onStatus = null, signal }) {
     const go = async (fresh) => {
       const token = await credential(fresh);
-      try {
-        return await fetch('/v1/chat', {
-          method: 'POST', signal,
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-          body: JSON.stringify({ ...body, stream: true })
-        });
-      } catch (err) {
-        if (signal.aborted) throw err;
-        throw Object.assign(new Error('You seem to be offline. Check your connection and try again.'), { code: 'offline' });
-      }
+      return net('/v1/chat', {
+        method: 'POST', signal,
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ ...body, stream: true })
+      });
     };
     let resp = await go(false);
     if (resp.status === 401) resp = await go(true);   // session ended: start a new one once
@@ -2977,7 +2972,7 @@
       let chunk;
       try { chunk = await reader.read(); } catch (err) {
         if (signal.aborted) throw err;
-        throw Object.assign(new Error('The connection dropped while Nasrin was answering. Tap Retry.'), { code: 'offline' });
+        throw Object.assign(new Error('The reply was interrupted. Retry to continue.'), { code: 'connection_interrupted' });
       }
       if (chunk.done) break;
       buffer += decoder.decode(chunk.value, { stream: true });
@@ -3703,10 +3698,16 @@
         if (document.hidden) deviceNotify('NasrinAI work failed', 'A reply in your previous chat could not be completed.', 'nasrinai-chat-failed-' + Date.now());
         return;
       }
-      problem(err.message || 'Something went wrong. Please try again.', () => {
+      const failureMessage = err.code === 'ai_unavailable'
+        ? (started ? 'The reply did not finish. Your message is still in this chat.' : 'The reply did not finish. Retry to continue.')
+        : err.message || 'Something went wrong. Please try again.';
+      problem(failureMessage, () => {
         // Saved on the server already: answer it again. Otherwise send it again.
-        if (started || regenerate) runTurn({ regenerate: true });
-        else { if (userEl) userEl.remove(); runTurn({ text, files }); }
+        if (started || regenerate) runTurn({ regenerate: true, spoken, speakVoice, onPiece, onAudio, onFail });
+        else {
+          if (userEl) userEl.remove();
+          runTurn({ text, files, editId, spoken, speakVoice, onPiece, onAudio, onFail, locationContext, screenContext });
+        }
       });
       Nasrin.flash('sad', 2600);
       if (err.code === 'model_not_allowed' || err.code === 'model_unavailable') loadModels();

@@ -1,3 +1,14 @@
+## Python skill prompts and benchmark research — 2026-12-05
+
+- Add an opt-in Python builder for slash-skill system notes. The request carries catalog metadata and an argument-presence flag. Node keeps role selection and authorization and falls back to the matching local prompt on errors. Skills use the conversation before asking for input and complete supported parts when information is incomplete.
+- Route explicit benchmark comparisons to web research and ask for exact model versions, comparable metrics and test conditions, and clear gaps in the evidence. Document the remaining backend migration phases. `PY_SKILL_PROMPT` defaults to off. Preview verification with the flag enabled is pending. No public API, database, dependency, or retention change.
+- Node 22 reported 1,394 passes and one skip. All 40 Python AI tests and the browser build passed. Local Chromium replayed transport, HTTP 503, and stream failures at 390px and 1440px. Each Retry recovered without a duplicate user bubble. The shared fixture matched the Node and Python skill prompts.
+
+## Chat interruption and retry recovery — 2026-12-05
+
+- Distinguish a failed request from a detected offline state. Show actionable reply recovery in the chat and keep server status, error code, and retry hints stable. Retry reuses the saved turn where known and retains edit and voice options. The server restores the original slash skill or professional when regenerating a saved turn.
+- Added HTTP regressions for the unavailable reply and restored skills. Syntax and focused chat and skill tests are part of verification. No provider, retention, permissions, or database changes.
+
 ## Agentic Intelligence 2.0: stop queued tool execution — 2026-12-05
 
 - Scope: `src/chat.js`, `src/tools/registry.js`, `test/tool-cancellation.test.js`, `test/browser-runner.test.js`. A cancelled turn could still dispatch tools after model completion or between validation and invocation. Pass the server-owned abort signal into the tool registry, check it before validation and immediately before dispatch, and stop further tool rounds and confirmation creation when cancelled. Already-started external operations cannot be assumed rolled back; no new permissions, automatic write authorization or retry semantics are introduced.

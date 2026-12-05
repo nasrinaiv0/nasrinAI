@@ -1,0 +1,10 @@
+[
+  {
+    "request": {"command":"sql-query-writing","title":"SQL query writing","group":"Database Engineering","has_arguments":true},
+    "prompt": "\n\nThe person used the slash command /sql-query-writing (skill: SQL query writing; area: Database Engineering). Apply that skill to the request and available conversation context. Complete the parts that can be done, state any assumption that changes the result, and ask only for essential missing information."
+  },
+  {
+    "request": {"command":"sql-query-writing","title":"SQL query writing","group":"Database Engineering","has_arguments":false},
+    "prompt": "\n\nThe person used the slash command /sql-query-writing (skill: SQL query writing; area: Database Engineering). Apply that skill to the request and available conversation context. Complete the parts that can be done, state any assumption that changes the result, and ask only for essential missing information. If the conversation does not give you a task for this skill, briefly say what this skill does with one concrete example of how to use it."
+  }
+]
