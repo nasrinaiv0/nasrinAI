@@ -81,7 +81,8 @@ export function createWebSearch({ apiKey, model, googleSearch = null, fetchImpl 
           searches: 1, inputTokens: 0, cachedTokens: 0, outputTokens: Math.ceil(text.length / 4)
         };
       };
-      const deepResearch = /\b(research|in[- ]depth|comprehensive|compare|comparison|peer[- ]reviewed|academic papers?|systematic review|market analysis|industry report|multiple sources|cross[- ]check|verify claims|pros and cons|sources? and resources?|references?|bibliography|citations?|cite sources|provide sources|find sources|scrap(?:e|ing)|crawl(?:ing)?|extract(?:ing)?|summari[sz](?:e|ing)|fact[- ]?check|verify (?:this|these|the) (?:claims?|facts?|sources?))\b/i.test(queryText);
+      const benchmarkResearch = BENCHMARK_RESEARCH.test(queryText);
+      const deepResearch = benchmarkResearch || /\b(research|in[- ]depth|comprehensive|compare|comparison|peer[- ]reviewed|academic papers?|systematic review|market analysis|industry report|multiple sources|cross[- ]check|verify claims|pros and cons|sources? and resources?|references?|bibliography|citations?|cite sources|provide sources|find sources|scrap(?:e|ing)|crawl(?:ing)?|extract(?:ing)?|summari[sz](?:e|ing)|fact[- ]?check|verify (?:this|these|the) (?:claims?|facts?|sources?))\b/i.test(queryText);
       const socialVideoIntent = /\b(?:trending|trend|viral|popular|top|latest|public)\b.{0,100}\b(?:tiktok|tik tok|facebook|instagram|youtube|reels?|shorts?)\b|\b(?:tiktok|tik tok|facebook|instagram|youtube)\b.{0,100}\b(?:trending|trends|viral|popular|top|public videos?|videos?|show|find|search|any videos?)\b/i.test(queryText);
       const searchContextSize = deepResearch || socialVideoIntent ? 'high' : 'medium';
       const researchInstructions = [
@@ -91,6 +92,9 @@ export function createWebSearch({ apiKey, model, googleSearch = null, fetchImpl 
         'Prefer primary and authoritative sources when available: official documentation, government or institutional data, original research, and direct company announcements.',
         'For material factual claims, cross-check with more than one credible source when feasible. Distinguish independent corroboration from sources that repeat the same report.',
         'Check publication or update dates for time-sensitive claims. Clearly flag uncertainty, disagreement, and gaps instead of guessing.',
+        ...(benchmarkResearch ? [
+          'Verify exact product and model names. Compare scores only when the benchmark, version, metric, and test setup are comparable. Distinguish official from independent results and mark any unverified names or missing scores.'
+        ] : []),
         ...(socialVideoIntent ? [
           'SOCIAL VIDEO DISCOVERY MODE: the user wants actual videos and a useful list, not merely advice about where to browse. Search for multiple individual public video posts, using targeted searches for direct TikTok video URLs (https://www.tiktok.com/@creator/video/...), Facebook videos/Reels, or other requested platforms. Also check official trend pages for context, but do not substitute a trends landing page for individual videos.',
           'Return a numbered shortlist of up to five real, currently accessible individual videos. For each, include the post/video title or a brief accurate description, creator when verifiable, platform, region if the source specifies it, and direct canonical post URL. Include the post date only when verifiable. Put direct video links in the answer so the UI can embed supported TikTok and Facebook posts.',
@@ -345,7 +349,8 @@ const WEB_RESEARCH_INTENT = /\b(?:who is|who was|reviews? of|user reviews|pros a
 // Social trends/public-video requests need live retrieval even without "today",
 // "current", or "search the web", preventing generic invented trend lists.
 const SOCIAL_DISCOVERY_INTENT = /\b(?:trending|trend|viral|popular|top|public|latest|new)\b.{0,100}\b(?:tiktok|tik tok|facebook|instagram|youtube|reels?|shorts?)\b|\b(?:tiktok|tik tok|facebook|instagram|youtube)\b.{0,100}\b(?:trending|trends|viral|popular|top|public videos?|videos? now|videos?|show|find|search|any videos?|what is happening)\b|\b(?:show|find|search|any|public)\b.{0,60}\bvideos?\b.{0,60}\b(?:from|on|in)\b.{0,30}\b(?:tiktok|tik tok|facebook|instagram|youtube)\b/i;
+const BENCHMARK_RESEARCH = /\b(?:benchmark (?:comparisons?|scores?|results?|rankings?|leaderboards?)|compare (?:the )?benchmarks?)\b/i;
 export const needsWeb = (text) => {
   const value = String(text || '');
-  return !CAPABILITY.test(value) && (FRESH.test(value) || WEB_RESEARCH_INTENT.test(value) || PUBLIC_ENTITY_QUESTION.test(value) || SOCIAL_DISCOVERY_INTENT.test(value));
+  return !CAPABILITY.test(value) && (FRESH.test(value) || WEB_RESEARCH_INTENT.test(value) || PUBLIC_ENTITY_QUESTION.test(value) || SOCIAL_DISCOVERY_INTENT.test(value) || BENCHMARK_RESEARCH.test(value));
 };

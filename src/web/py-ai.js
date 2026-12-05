@@ -9,13 +9,14 @@ const isResult = (v) => v && typeof v === 'object' && typeof v.url === 'string' 
 const isPageUrl = (url) => typeof url === 'string' && url.length <= 4096 && Boolean(checkUrl(url));
 
 // One authorised POST to a Python function; null on any failure (never throws, never logs bodies).
-function pythonCaller({ url, secret, fetchImpl, timeoutMs, logger, name }) {
+function pythonCaller({ url, secret, fetchImpl, timeoutMs, logger, name, redirect }) {
   return async (body) => {
     try {
       const res = await fetchImpl(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${secret}` },
         body: JSON.stringify(body),
+        ...(redirect ? { redirect } : {}),
         signal: AbortSignal.timeout(timeoutMs)
       });
       if (!res.ok) { logger?.warn(`python ${name} unavailable`, { status: res.status }); return null; }
@@ -60,5 +61,15 @@ export function createPythonCite({ url, secret, fetchImpl = fetch, timeoutMs = 2
       const out = await call({ url: pageUrl || null, doi: text(doi) ? doi.slice(0, 2000) : null });
       return isCitation(out?.citation) ? out.citation : null;
     }
+  };
+}
+
+export function createPythonSkillPrompt({ url, secret, fetchImpl = fetch, timeoutMs = 800, logger = null }) {
+  const call = pythonCaller({ url, secret, fetchImpl, timeoutMs, logger, name: 'skill prompt', redirect: 'error' });
+  return async ({ command, title, group, rest }) => {
+    const result = await call({ command, title, group, has_arguments: Boolean(rest) });
+    const heading = `\n\nThe person used the slash command /${command} (skill: ${title}; area: ${group}). `;
+    return text(result?.prompt) && result.prompt.startsWith(heading)
+      && result.prompt.length > heading.length && result.prompt.length <= 1024 ? result.prompt : null;
   };
 }

@@ -28,7 +28,8 @@ export function resolveSkillCommand(text) {
 export function skillCommandPrompt(cmd) {
   if (!cmd || cmd.kind !== 'skill') return '';
   return '\n\nThe person used the slash command /' + cmd.command + ' (skill: ' + cmd.title + '; area: ' + cmd.group + '). '
-    + 'Apply that skill directly to their request and the conversation context: do the task now with sensible defaults, '
-    + 'keep the answer focused and concise, and ask only if a required input is missing.'
-    + (cmd.rest ? '' : ' They gave no further text: briefly say what this skill does with one concrete example of how to use it.');
+    + 'Apply that skill to the request and available conversation context. Complete the parts that can be done, '
+    + 'state any assumption that changes the result, and ask only for essential missing information.'
+    + (cmd.rest ? '' : ' If the conversation does not give you a task for this skill, briefly say what this skill does '
+      + 'with one concrete example of how to use it.');
 }
