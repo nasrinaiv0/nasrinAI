@@ -114,6 +114,23 @@ test('renders, tests, records and screenshots; saves both for the person in this
   assert.ok(events.some((e) => e[0] === 'stop-app') && events.some((e) => e[0] === 'stop-browser'));
 });
 
+test('browser verification renders the edited workspace on its own ref', async () => {
+  const { runner, events } = setup({
+    workspaceSnapshot: async () => ({ ref: 'work-ref', files: [{ path: 'app/page.tsx', content: 'export default function Page() {}' }] }),
+    downloadArchive: async (_token, _repo, ref) => {
+      assert.equal(ref, 'work-ref');
+      return tinyArchive();
+    }
+  });
+  const result = await runner.run(input, user);
+  assert.equal(result.ok, true);
+  assert.equal(result.workspace_files, 1);
+  const overlay = events.findIndex(e => e[0] === 'write' && e[1].endsWith('/app/page.tsx'));
+  const tests = events.findIndex(e => e[0] === 'app-run' && e[1] === 'npm');
+  assert.ok(overlay >= 0 && overlay < tests);
+  assert.equal((await runner.run({ ...input, ref: 'other-ref' }, user)).error, 'workspace_ref_mismatch');
+});
+
 test('a recording that cannot be made is skipped; the screenshot still comes', async () => {
   const { runner, saved } = setup({}, { recordFails: true });
   const result = await runner.run(input, user);
@@ -160,7 +177,7 @@ test('only tools marked media may put pictures and videos under the reply; the c
   assert.deepEqual(reg.mediaOf('shows', out), [{ type: 'image', id: '11111111-1111-4111-8111-111111111111' }]);
   assert.deepEqual(reg.mediaOf('plain', await reg.run(caller, 'plain', '{}')), []);
   const chat = await readFile(new URL('../src/chat.js', import.meta.url), 'utf8');
-  assert.match(chat, /reg\.run\(caller, c\.name, c\.arguments, \{ conversationId: conv\.id, deadline: requestStartedAt \+ TURN_TIME_LIMIT_MS \}\)/);
+  assert.match(chat, /reg\.run\(caller, c\.name, c\.arguments, \{ conversationId: conv\.id, deadline: requestStartedAt \+ TURN_TIME_LIMIT_MS, signal: opts\.signal \}\)/);
   const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.match(app, /fetch\('\/v1\/recordings\/' \+ encodeURIComponent\(videoId\)/);
 });

@@ -1,5 +1,5 @@
 import { HttpError } from '../http/errors.js';
-import { readLink } from './read-link.js';
+import { readLink, readLinkLocal } from './read-link.js';
 
 // Citation details for one source (docs/citations.md): facts only, never
 // written by an AI model.
@@ -24,7 +24,10 @@ const decode = (s) => String(s)
   .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
 
 export function doiOf(text) {
-  const m = DOI.exec(decodeURIComponent(String(text || '').replace(/%(?![0-9a-f]{2})/gi, '%25')));
+  const decoded = String(text || '').replace(/(?:%[0-9a-f]{2})+/gi, (part) => {
+    try { return decodeURIComponent(part); } catch { return part; }
+  });
+  const m = DOI.exec(decoded);
   return m ? m[1].replace(/[.,;)\]]+$/, '').toLowerCase() : null;
 }
 
@@ -115,7 +118,7 @@ export function metaFromCrossref(w, doi) {
   return {
     type: TYPES[w.type] || 'article',
     title: clean([].concat(w.title || [])[0]),
-    authors: [].concat(w.author || []).slice(0, 50).map((a) => (a.family ? { given: clean(a.given, 120), family: clean(a.family, 120) } : a.name ? { literal: clean(a.name, 160) } : null)).filter(Boolean),
+    authors: [].concat(w.author || []).slice(0, 50).map((a) => (a?.family ? { given: clean(a.given, 120), family: clean(a.family, 120) } : a?.name ? { literal: clean(a.name, 160) } : null)).filter(Boolean),
     container: clean([].concat(w['container-title'] || [])[0]),
     publisher: clean(w.publisher),
     published: date[0] ? { year: date[0], ...(date[1] ? { month: date[1] } : {}), ...(date[1] && date[2] ? { day: date[2] } : {}) } : null,
@@ -129,7 +132,10 @@ export function metaFromCrossref(w, doi) {
   };
 }
 
-export function createCite({ limiter, readLinkImpl = readLink, fetchImpl = fetch, now = () => new Date(), timeoutMs = 8000, contact = 'https://nasrinai.com' }) {
+// `remote` (src/web/py-ai.js createPythonCite) answers first when set; it is skipped when a test injects its own
+// network, and when it cannot answer this lookup runs with the same rules.
+export function createCite({ limiter, readLinkImpl = readLink, fetchImpl = fetch, now = () => new Date(), timeoutMs = 8000, contact = 'https://nasrinai.com', remote = null }) {
+  const usePython = remote && readLinkImpl === readLink && fetchImpl === fetch;
   async function crossref(doi) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -147,10 +153,14 @@ export function createCite({ limiter, readLinkImpl = readLink, fetchImpl = fetch
     const askedDoi = typeof body?.doi === 'string' ? doiOf(body.doi) : null;
     if (!url && !askedDoi) throw new HttpError(400, 'invalid_request', 'Send a web address (url) or a DOI.');
     if (!(await limiter.cite(caller))) throw new HttpError(429, 'web_limit', 'Too many lookups this hour. Please try again later.');
+    if (usePython) {
+      const fromPython = await remote.lookup({ url, doi: typeof body?.doi === 'string' ? body.doi : null });
+      if (fromPython) return { citation: { ...fromPython, accessed: now().toISOString().slice(0, 10) } };
+    }
     let fromPage = null;
     let doi = askedDoi || doiOf(url);
     if (url && !askedDoi) {
-      const page = await readLinkImpl(url, { withHtml: true, maxChars: 2000 });
+      const page = await (usePython ? readLinkLocal : readLinkImpl)(url, { withHtml: true, maxChars: 2000 });
       if (page.error && !doi) throw new HttpError(422, 'source_unavailable', 'The source could not be opened: ' + page.error + '.');
       if (!page.error) {
         fromPage = page.html ? metaFromHtml(page.html, page.url) : { type: 'webpage', title: clean(page.title), authors: [], container: '', publisher: '', published: null, url: page.url };

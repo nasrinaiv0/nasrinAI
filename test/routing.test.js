@@ -8,6 +8,7 @@ import { createBudget } from '../src/ai/budget.js';
 import { createProviderSpendHooks } from '../src/ai/provider-billing.js';
 import { loadPrices, priceOf, costOf } from '../src/ai/pricing.js';
 import { createFakeProvider } from '../src/ai/fake.js';
+import { createOpenRouterClient, createOpenRouterProvider } from '../src/ai/openrouter.js';
 import { createMemoryStore } from '../src/store/memory-store.js';
 import { ProviderError } from '../src/ai/provider.js';
 import { HttpError } from '../src/http/errors.js';
@@ -24,7 +25,7 @@ const ENV = { AI_PROVIDER: 'openai', OPENAI_API_KEY: 'sk-test-' + 'k'.repeat(30)
 const PLATFORM = '00000000-0000-0000-0000-000000000001';
 
 // A router over pretend providers: gemini (free tier, trains on data) and openai.
-function setup({ env = {}, openaiFail = null, geminiFail = null, openrouterFail = null, groqFail = null, reply, liveOpenRouterModels = [] } = {}) {
+function setup({ env = {}, openaiFail = null, geminiFail = null, openrouterFail = null, groqFail = null, reply, liveOpenRouterModels = [], shadow = null } = {}) {
   const config = loadConfig({ ...ENV, ...env });
   const gemini = createFakeProvider({ models: ['gemini-3.1-flash-lite'], dataLeavesServer: true, failWith: geminiFail, reply });
   gemini.capabilities = () => ({ local: false, dataLeavesServer: true, vision: true, pdf: false, trainsOnData: true });
@@ -54,7 +55,7 @@ function setup({ env = {}, openaiFail = null, geminiFail = null, openrouterFail 
   const router = createRouter({ providers: { gemini, openai, openrouter, groq }, config, logger: quiet });
   const store = createMemoryStore();
   const budget = createBudget({ store, config, logger: quiet });
-  const policy = createPolicy({ config, provider: router, prices: loadPrices(), budget, logger: quiet, sleep: async () => {} });
+  const policy = createPolicy({ config, provider: router, prices: loadPrices(), budget, logger: quiet, shadow, sleep: async () => {} });
   return { config, gemini, openai, openrouter, groq, policy, store };
 }
 const req = (content) => ({ system: 'S', messages: [{ role: 'user', content }], attachments: [] });
@@ -230,24 +231,33 @@ test('paid Quick skips free OpenRouter models and uses a verified paid-Quick mod
   assert.ok(a.openrouter.calls.every((call) => !/:free$/i.test(call.model)));
 });
 
-test('Guest/Quick ignore live-discovered free models outside the configured NasrinAI catalog', async () => {
-  const liveFreeModel = 'deepseek/deepseek-v4.1-flash:free';
-  const a = setup({
-    env: { OPENROUTER_API_KEY: 'or-test-key' },
-    liveOpenRouterModels: [liveFreeModel, 'openai/gpt-6-luna'],
-    reply: async () => { throw new ProviderError('unavailable', 'model unavailable'); }
-  });
-  const heavyMessage = 'Analyze the architecture and debug this complex production failure';
-  await assert.rejects(a.policy.run(a.policy.plan({ tier: 'nasrinai', message: heavyMessage }), req(heavyMessage)), (e) => e instanceof HttpError || e instanceof ProviderError);
-  const attempted = a.openrouter.calls.map((call) => call.model);
-  assert.ok(!attempted.includes(liveFreeModel), 'live discovery must not expand the approved Guest/Quick catalog');
-  assert.ok(attempted.every((model) => /:free$/i.test(model) || model === 'openai/gpt-6-luna'), 'paid models must remain filtered except authorized Luna');
-  assert.ok(attempted.some((model) => model.startsWith('nvidia/nemotron-3.5-lightning') || model.startsWith('nvidia/nemotron-3-super-120b-a12b')), 'approved catalog free routes remain eligible');
-  assert.equal(a.openai.calls.length, 0);
-  assert.equal(a.gemini.calls.length, 0);
+test('Quick Free can use newly listed free chat models with no-training routing', async () => {
+  const config = loadConfig({ AI_PROVIDER: 'openrouter', OPENROUTER_API_KEY: 'or-test-key' });
+  const requests = [];
+  const liveFreeModels = ['provider/new-free-chat:free', 'provider/another-free-chat:free'];
+  const catalogModel = (id, input = ['text']) => ({ id, architecture: { input_modalities: input, output_modalities: ['text'] } });
+  const client = createOpenRouterClient({ apiKey: 'or-test-key', fetchImpl: async (url, init) => {
+    if (new URL(url).pathname.endsWith('/models')) return Response.json({ data: [
+      catalogModel('provider/audio-only:free', ['audio']),
+      catalogModel('inception/mercury-decide:free'),
+      catalogModel('provider/paid-chat'),
+      ...liveFreeModels.map((id) => catalogModel(id)),
+      catalogModel('openai/gpt-6-luna')
+    ] });
+    const body = JSON.parse(init.body);
+    requests.push(body);
+    if (body.model === liveFreeModels[0]) return Response.json({ error: { message: 'No endpoints matching your data policy' } }, { status: 404 });
+    return Response.json({ model: body.model, choices: [{ message: { content: 'Hello' } }] });
+  } });
+  const provider = createRouter({ providers: { openrouter: createOpenRouterProvider({ client }) }, config, logger: quiet });
+  const policy = createPolicy({ config, provider, logger: quiet, sleep: async () => {} });
+  const run = await policy.run(policy.plan({ tier: 'nasrinai', message: 'Hello' }), req('Hello'));
+  assert.equal(run.spec.model, liveFreeModels[1]);
+  assert.deepEqual(requests.map((body) => [body.model, body.provider.data_collection]),
+    liveFreeModels.map((id) => [id, 'deny']));
 });
 
-test('Guest/Quick reject operator-configured OpenRouter models outside the approved catalog', async () => {
+test('Quick Free rejects extra configured models until free chat availability is verified', async () => {
   const a = setup({
     env: {
       OPENROUTER_API_KEY: 'or-test-key',
@@ -740,6 +750,7 @@ test('Phase 2 runtime gate enforces registry tier, inferred-ID and endpoint elig
   assert.equal(isOpenRouterChatCandidateEligible({ modelId: 'openai/gpt-5.2-codex', tier: 'pro', task: 'coding' }), false, 'inferred coding ID stays disabled until verified');
   assert.equal(isOpenRouterChatCandidateEligible({ modelId: 'provider/newly-listed-chat', tier: 'pro' }), true, 'legacy dynamic chat discovery remains supported for paid tiers');
   assert.equal(isOpenRouterChatCandidateEligible({ modelId: 'provider/newly-listed-chat', tier: 'nasrinai' }), false, 'free Quick cannot use unmarked paid IDs');
+  assert.equal(isOpenRouterChatCandidateEligible({ modelId: 'openrouter/free', tier: 'pro', verifiedIds: ['openrouter/free'] }), false, 'paid tiers must not reach the free router alias');
 });
 
 
@@ -929,4 +940,20 @@ test('with no reply cap, adapters omit or fill the limit correctly', async () =>
   await anthropic.generate({ system: 's', messages: [{ role: 'user', content: 'hi' }], maxTokens: 700 }).catch(() => {});
   assert.equal(bodies.at(-1).max_tokens, 700);
   assert.equal(loadConfig({ ...ENV, ANTHROPIC_MAX_TOKENS: '2048' }).ai.anthropicMaxTokens, 2048);
+});
+
+test('opt-in frontier shadow observation never changes route or sends request content', async () => {
+  const observations = [];
+  const plain = setup();
+  const candidate = setup({ shadow: { reports: [], profile: 'text-350-v1', revision: 'a'.repeat(40), onDecision: value => observations.push(value) } });
+  const message = 'Design a multi-tenant architecture';
+  const plan = plain.policy.plan({ tier: 'max', message });
+  const baseline = await plain.policy.run(plan, req(message));
+  const actual = await candidate.policy.run(plan, req(message));
+  assert.deepEqual(actual.spec, baseline.spec);
+  assert.equal(observations.length, 1);
+  assert.equal(observations[0].decision.recommended, null);
+  assert.equal(JSON.stringify(observations).includes(message), false);
+  await candidate.policy.run({ ...plan, sensitive: true }, req(message));
+  assert.equal(observations.length, 1);
 });

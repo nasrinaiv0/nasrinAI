@@ -27,6 +27,21 @@
   if (window.ResizeObserver) new ResizeObserver(fitDock).observe(dock);
   fitDock();
   const welcome = $('welcome');
+  // A short, warm welcome by the person's own clock (owner request 2026-12-04). It uses the device
+  // time only: no name, location or other personal detail is read or sent.
+  function greetingFor(hour) {
+    if (hour >= 5 && hour < 12) return ['Good morning.', 'How can I help today?'];
+    if (hour >= 12 && hour < 18) return ['Good afternoon.', 'How can I help today?'];
+    if (hour >= 18 && hour < 22) return ['Good evening.', 'How can I help tonight?'];
+    return ['Hello, night owl.', 'How can I help tonight?'];
+  }
+  function renderGreeting(now = new Date()) {
+    const [title, line] = greetingFor(now.getHours());
+    if ($('greeting')) $('greeting').textContent = title;
+    if ($('greetingLede')) $('greetingLede').textContent = line;
+  }
+  renderGreeting();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !welcome.hidden) renderGreeting(); });
   // Dedicated animated welcome for an empty coding chat. It stays in the log
   // across clearScreen(), but CSS hides it outside coding mode or once a turn
   // has started.
@@ -704,11 +719,11 @@
     return err;
   }
 
-  // fetch, but a dropped connection becomes a plain message (never the
-  // browser's raw error text).
+  // A failed fetch does not tell us whether the device lost internet access.
   async function net(url, init = {}) {
-    try { return await fetch(url, { ...init, credentials: 'same-origin' }); } catch {
-      throw Object.assign(new Error('You seem to be offline. Check your connection and try again.'), { code: 'offline' });
+    try { return await fetch(url, { ...init, credentials: 'same-origin' }); } catch (err) {
+      if (init.signal?.aborted) throw err;
+      throw Object.assign(new Error('The connection to NasrinAI was interrupted. Retry to continue.'), { code: 'connection_interrupted' });
     }
   }
 
@@ -1804,6 +1819,7 @@
     if (turn) turn.ctrl.abort();
     if (editing) cancelEdit();
     for (const el of [...log.children]) if (el !== welcome && el !== codingEmptyState) el.remove();
+    renderGreeting();
     welcome.hidden = false;
     document.body.classList.remove('has-chat');
   }
@@ -2921,16 +2937,11 @@
   async function askStream(body, { onStart, onDelta, onReset, onAudio, onStatus = null, signal }) {
     const go = async (fresh) => {
       const token = await credential(fresh);
-      try {
-        return await fetch('/v1/chat', {
-          method: 'POST', signal,
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-          body: JSON.stringify({ ...body, stream: true })
-        });
-      } catch (err) {
-        if (signal.aborted) throw err;
-        throw Object.assign(new Error('You seem to be offline. Check your connection and try again.'), { code: 'offline' });
-      }
+      return net('/v1/chat', {
+        method: 'POST', signal,
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ ...body, stream: true })
+      });
     };
     let resp = await go(false);
     if (resp.status === 401) resp = await go(true);   // session ended: start a new one once
@@ -2961,7 +2972,7 @@
       let chunk;
       try { chunk = await reader.read(); } catch (err) {
         if (signal.aborted) throw err;
-        throw Object.assign(new Error('The connection dropped while Nasrin was answering. Tap Retry.'), { code: 'offline' });
+        throw Object.assign(new Error('The reply was interrupted. Retry to continue.'), { code: 'connection_interrupted' });
       }
       if (chunk.done) break;
       buffer += decoder.decode(chunk.value, { stream: true });
@@ -3687,10 +3698,16 @@
         if (document.hidden) deviceNotify('NasrinAI work failed', 'A reply in your previous chat could not be completed.', 'nasrinai-chat-failed-' + Date.now());
         return;
       }
-      problem(err.message || 'Something went wrong. Please try again.', () => {
+      const failureMessage = err.code === 'ai_unavailable'
+        ? (started ? 'The reply did not finish. Your message is still in this chat.' : 'The reply did not finish. Retry to continue.')
+        : err.message || 'Something went wrong. Please try again.';
+      problem(failureMessage, () => {
         // Saved on the server already: answer it again. Otherwise send it again.
-        if (started || regenerate) runTurn({ regenerate: true });
-        else { if (userEl) userEl.remove(); runTurn({ text, files }); }
+        if (started || regenerate) runTurn({ regenerate: true, spoken, speakVoice, onPiece, onAudio, onFail });
+        else {
+          if (userEl) userEl.remove();
+          runTurn({ text, files, editId, spoken, speakVoice, onPiece, onAudio, onFail, locationContext, screenContext });
+        }
       });
       Nasrin.flash('sad', 2600);
       if (err.code === 'model_not_allowed' || err.code === 'model_unavailable') loadModels();
@@ -4884,6 +4901,20 @@
 
   // Code "Copy" buttons and step ticks inside replies.
   log.addEventListener('click', async (e) => {
+    // Artifacts (docs/artifacts.md): Preview HTML/SVG, Run JavaScript in the isolated
+    // frame, Run Python in the server sandbox (signed-in people only).
+    const artifact = e.target.closest('.code-preview, .code-run');
+    if (artifact) {
+      const block = artifact.closest('.code-block');
+      const source = block?.querySelector('.code-copy')?.dataset.copy || '';
+      window.NasrinArtifact?.open({
+        block, kind: artifact.dataset.kind, code: source,
+        runRemote: async (language, code) => (await api('/v1/code/run', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language, code })
+        })).result
+      });
+      return;
+    }
     const code = e.target.closest('.code-copy');
     if (code) {
       if (await copyText(code.dataset.copy || '')) { code.textContent = 'Copied'; setTimeout(() => { code.textContent = 'Copy'; }, 1400); }
@@ -5408,7 +5439,7 @@
     $('termsCheckCopy').textContent = 'I understand the Guest data notice and agree to the ';
     $('termsGuestConsentCopy').hidden = true;
     $('termsLater').textContent = 'Log in to manage privacy';
-    openTerms('Before you continue as a Guest', { canSignOut: true });
+    openTerms('You’re using NasrinAI as a Guest.', { canSignOut: true });
   }
 
   async function checkTerms(method = 'update_prompt') {

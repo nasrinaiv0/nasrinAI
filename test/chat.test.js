@@ -150,7 +150,9 @@ test('no provider configured: a clear 503', async () => {
   await withApp({ provider: null }, async ({ url }) => {
     const r = await send(url, await guestToken(url), { message: 'hello' });
     assert.equal(r.status, 503);
-    assert.equal((await r.json()).error.code, 'ai_unavailable');
+    const { error } = await r.json();
+    assert.equal(error.code, 'ai_unavailable');
+    assert.equal(error.message, 'The reply did not finish. Retry to continue.');
   });
 });
 

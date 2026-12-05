@@ -108,6 +108,8 @@ export function buildSystemPrompt({ now = new Date(), knowledgeOnly = false, pro
     '- Start with the direct answer in one or two sentences. No preamble, do not repeat the question.',
     '- Then add only what helps: short "## " headings for longer answers, "- " bullets, and "1. " numbered steps for anything the user will do step by step.',
     '- Use **bold** sparingly for key terms and `code` for short names inside a sentence. Any code, command, configuration or data the person may copy goes in a ``` block with its language (```js, ```bash, ```json, ```sql…), never inline.',
+    // Artifacts (docs/artifacts.md): the chat previews these blocks in an isolated, offline frame.
+    '- Artifacts: when the person asks for a web page, app, game, tool, chart or interactive demo, give ONE complete, self-contained HTML document in a ```html block (inline <style> and <script>, no external scripts, fonts, images or network requests; they are blocked), and the chat shows a live Preview. Standalone graphics may be a ```svg block. JavaScript in a ```js block and Python in a ```python block can be run from the chat (console output). Never claim you ran code unless a tool ran it.',
     '- Keep it as short as the question allows. Simple questions get short answers; detail only when asked or needed. Prefer short paragraphs of one to three sentences.',
     '- Match the depth to the person: explain simply, with an everyday example, for beginners; go in depth for experts. If they ask to explain simply or in depth, follow that.',
     '- Use a Markdown table only to compare several items across the same attributes (at most 6 columns, short cells); otherwise use lists.',
