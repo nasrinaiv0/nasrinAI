@@ -2,6 +2,7 @@ import http from 'node:http';
 import { loadConfig, ConfigError } from './src/config.js';
 import { createLogger } from './src/log.js';
 import { buildApp } from './src/main.js';
+import { restorePath } from './src/http/vercel-path.js';
 
 const logger = createLogger();
 
@@ -14,7 +15,11 @@ try {
 }
 
 const app = buildApp({ config, logger });
-const server = http.createServer(app);
+const onVercel = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
+const server = http.createServer(onVercel ? (req, res) => {
+  req.url = restorePath(req.url);
+  return app(req, res);
+} : app);
 server.headersTimeout = 15_000;   // slow-header clients are dropped
 server.requestTimeout = 120_000;  // a deep-thinking reply can take a while; nothing longer
 server.keepAliveTimeout = 5_000;

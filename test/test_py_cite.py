@@ -45,13 +45,12 @@ class JavaScriptRules(unittest.TestCase):
         self.assertTrue(cite.truthy([]) and cite.truthy({}))
         self.assertFalse(cite.truthy(0) or cite.truthy('') or cite.truthy(None) or cite.truthy(float('nan')))
 
-    def test_malformed_percent_escapes_fail_like_decode_uri_component(self):
-        with self.assertRaises(ValueError):
-            cite.doi_of('10.1234/%ff%fe')
+    def test_malformed_percent_escapes_are_preserved(self):
+        self.assertEqual(cite.doi_of('10.1234/%ff%fe'), '10.1234/%ff%fe')
 
-    def test_a_null_crossref_author_is_refused(self):
-        with self.assertRaises(TypeError):
-            cite.meta_from_crossref({'author': [None]}, '10.1/x')
+    def test_an_empty_crossref_author_does_not_discard_the_remaining_names(self):
+        source = cite.meta_from_crossref({'author': [None, {'family': 'Cruz', 'given': 'Ana'}, {'name': 'Research Team'}]}, '10.1234/study')
+        self.assertEqual(source['authors'], [{'family': 'Cruz', 'given': 'Ana'}, {'literal': 'Research Team'}])
 
 
 PAGE = ('<meta name="citation_title" content="Paper"><meta name="citation_doi" content="10.1234/p">'
@@ -137,7 +136,6 @@ class Crossref(unittest.TestCase):
         self.assertIsNone(cite.crossref('10.1/a', open_impl=self.opener({}, error=urllib.error.URLError('down'))))
         self.assertIsNone(cite.crossref('10.1/a', open_impl=self.opener(b'{nope')))
         self.assertIsNone(cite.crossref('10.1/a', open_impl=self.opener({'message': None})))
-        self.assertIsNone(cite.crossref('10.1/a', open_impl=self.opener({'message': {'author': [None]}})))
         self.assertIsNone(cite.crossref('10.1/a', open_impl=self.opener(b'x' * (cite.CROSSREF_MAX_BYTES + 1))))
 
 
@@ -177,11 +175,19 @@ class Handler(unittest.TestCase):
         import threading
         import urllib.request
         from http.server import HTTPServer
-        from nasrinai_ai.endpoint import make_handler
+        from http.server import BaseHTTPRequestHandler
+        from nasrinai_ai.endpoint import serve
 
         def boom(*_args):
             raise RuntimeError('secret detail')
-        server = HTTPServer(('127.0.0.1', 0), make_handler(boom))
+
+        class Boom(BaseHTTPRequestHandler):
+            def do_POST(self):  # noqa: N802
+                serve(self, boom)
+
+            def log_message(self, *_args):
+                pass
+        server = HTTPServer(('127.0.0.1', 0), Boom)
         threading.Thread(target=server.handle_request, daemon=True).start()
         request = urllib.request.Request(f'http://127.0.0.1:{server.server_port}/', data=b'{}', method='POST')
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -192,6 +198,21 @@ class Handler(unittest.TestCase):
         body = caught.exception.read().decode()
         self.assertEqual(json.loads(body), {'error': 'internal'})
         self.assertEqual(caught.exception.headers['Cache-Control'], 'no-store')
+
+
+class VercelEntrypoint(unittest.TestCase):
+    def test_every_function_defines_a_top_level_handler_class(self):
+        # Vercel skips a Python file whose `handler` is not a literal top-level class (production 404, 2026-12-04).
+        import ast
+        folder = os.path.join(os.path.dirname(__file__), '..', 'api', 'py')
+        files = sorted(f for f in os.listdir(folder) if f.endswith('.py'))
+        self.assertEqual(files, ['cite.py', 'read_link.py'])
+        for name in files:
+            with self.subTest(file=name), open(os.path.join(folder, name), encoding='utf-8') as fh:
+                tree = ast.parse(fh.read())
+                classes = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'handler']
+                self.assertEqual(len(classes), 1)
+                self.assertEqual([ast.unparse(b) for b in classes[0].bases], ['BaseHTTPRequestHandler'])
 
 
 if __name__ == '__main__':

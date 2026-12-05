@@ -27,6 +27,21 @@
   if (window.ResizeObserver) new ResizeObserver(fitDock).observe(dock);
   fitDock();
   const welcome = $('welcome');
+  // A short, warm welcome by the person's own clock (owner request 2026-12-04). It uses the device
+  // time only: no name, location or other personal detail is read or sent.
+  function greetingFor(hour) {
+    if (hour >= 5 && hour < 12) return ['Good morning.', 'How can I help today?'];
+    if (hour >= 12 && hour < 18) return ['Good afternoon.', 'How can I help today?'];
+    if (hour >= 18 && hour < 22) return ['Good evening.', 'How can I help tonight?'];
+    return ['Hello, night owl.', 'How can I help tonight?'];
+  }
+  function renderGreeting(now = new Date()) {
+    const [title, line] = greetingFor(now.getHours());
+    if ($('greeting')) $('greeting').textContent = title;
+    if ($('greetingLede')) $('greetingLede').textContent = line;
+  }
+  renderGreeting();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !welcome.hidden) renderGreeting(); });
   // Dedicated animated welcome for an empty coding chat. It stays in the log
   // across clearScreen(), but CSS hides it outside coding mode or once a turn
   // has started.
@@ -1804,6 +1819,7 @@
     if (turn) turn.ctrl.abort();
     if (editing) cancelEdit();
     for (const el of [...log.children]) if (el !== welcome && el !== codingEmptyState) el.remove();
+    renderGreeting();
     welcome.hidden = false;
     document.body.classList.remove('has-chat');
   }
@@ -4884,6 +4900,20 @@
 
   // Code "Copy" buttons and step ticks inside replies.
   log.addEventListener('click', async (e) => {
+    // Artifacts (docs/artifacts.md): Preview HTML/SVG, Run JavaScript in the isolated
+    // frame, Run Python in the server sandbox (signed-in people only).
+    const artifact = e.target.closest('.code-preview, .code-run');
+    if (artifact) {
+      const block = artifact.closest('.code-block');
+      const source = block?.querySelector('.code-copy')?.dataset.copy || '';
+      window.NasrinArtifact?.open({
+        block, kind: artifact.dataset.kind, code: source,
+        runRemote: async (language, code) => (await api('/v1/code/run', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language, code })
+        })).result
+      });
+      return;
+    }
     const code = e.target.closest('.code-copy');
     if (code) {
       if (await copyText(code.dataset.copy || '')) { code.textContent = 'Copied'; setTimeout(() => { code.textContent = 'Copy'; }, 1400); }
