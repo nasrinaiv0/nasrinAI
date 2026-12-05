@@ -1,3 +1,10 @@
+## Python embeddings for retrieval — 2026-12-05
+
+- Add an opt-in Python embedding service. Preserve redaction, quota errors, vector dimensions and order, and tenant/database boundaries.
+- Keep large batches and custom models in Node. Permit retries only after explicit pre-dispatch refusals. Roll back with `PY_EMBEDDINGS=false`.
+- Focused Node and Python tests passed. Live provider validation requires a configured Preview.
+- Merge current main and preserve concurrent benchmark and dashboard changelog entries.
+
 ## Unified User Dashboard & AI Workforce architecture — 2026-10-30
 
 - Added `docs/architecture/unified-user-dashboard-ai-workforce.md`: target architecture for `dashboard.nasrinai.com`, shared control/execution planes, user workspaces, versioned AI professions, declarative workflow runtime, metadata-driven CRM, Required Attention Center, recruitment workflow guardrails, preview/test/deploy lifecycle, metering/billing, security, implementation phases, and acceptance tests.

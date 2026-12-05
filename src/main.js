@@ -61,7 +61,7 @@ import { createLibrary } from './library.js';
 import { createConnect } from './connect/index.js';
 import { createInstallRegistry } from './connect/provider-registry.js';
 import { createSemanticCache } from './semanticCache.js';
-import { createOpenAIEmbedder } from './ai/embeddings.js';
+import { createOpenAIEmbedder, createPythonEmbeddingClient } from './ai/embeddings.js';
 import { createOpenAITranscription, createOpenRouterTranscription } from './ai/transcription.js';
 import { createOpenAIPdfOcr } from './ai/pdf-ocr.js';
 import { createWebAnswers } from './web-answers.js';
@@ -156,7 +156,10 @@ export function buildApp({ config, logger }) {
   // Embeddings come from OpenAI's API (src/ai/embeddings.js): the earlier
   // on-device model could not load on Vercel, so the cache never filled.
   const embedder = config.supabaseUrl && config.supabaseSecretKey && config.ai.openaiApiKey
-    ? createOpenAIEmbedder({ apiKey: config.ai.openaiApiKey })
+    ? createOpenAIEmbedder({
+      apiKey: config.ai.openaiApiKey,
+      pythonEmbed: config.ai.pythonEmbeddings ? createPythonEmbeddingClient(config.ai.pythonEmbeddings) : null
+    })
     : null;
   const semanticCache = embedder
     ? createSemanticCache({
