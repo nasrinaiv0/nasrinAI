@@ -57,13 +57,14 @@ export function createToolRegistry({ tools, usageLog = null, logger = null, time
     // send it) or an object. Resolves the tool's result; rejects with ToolError.
     // deadline (ms timestamp, from the chat): tools marked deadlineAware stop
     // their own work in time; every tool's time limit also ends by then.
-    async run(caller, name, rawArgs, { confirmed = false, conversationId = null, deadline = null } = {}) {
+    async run(caller, name, rawArgs, { confirmed = false, conversationId = null, deadline = null, signal = null } = {}) {
       const started = now();
       const fail = async (code, detail, outcome = 'rejected_output') => {
         await record(caller, byName.has(name) ? name : 'unknown', outcome, started);
         if (logger) logger.warn('tool call refused', { tool: byName.has(name) ? name : 'unknown', code });
         throw new ToolError(code, detail);
       };
+      if (signal?.aborted) return fail('stopped', 'The person stopped the request.');
       const tool = byName.get(name);
       if (!tool) return fail('unknown_tool', 'There is no such tool.');
       if (!tool.who.includes(caller.actor.type) || (tool.allowed && !tool.allowed(caller))) return fail('not_allowed', 'This tool is not available to you.');
@@ -87,10 +88,14 @@ export function createToolRegistry({ tools, usageLog = null, logger = null, time
       let result;
       try {
         result = await Promise.race([
-          Promise.resolve().then(() => tool.run(args, ctx)),
+          Promise.resolve().then(() => {
+            if (signal?.aborted) throw new ToolError('stopped', 'The person stopped the request.');
+            return tool.run(args, ctx);
+          }),
           new Promise((_, reject) => { timer = setTimeout(() => reject(new ToolError('timeout', 'The tool took too long.')), Number.isFinite(deadline) ? Math.max(1_000, Math.min(limit, deadline - now())) : limit); })
         ]);
       } catch (err) {
+        if (err instanceof ToolError && err.code === 'stopped') return fail('stopped', err.message);
         const timeout = err instanceof ToolError && err.code === 'timeout';
         return fail(timeout ? 'timeout' : 'failed', timeout ? err.message : 'The tool could not finish.', timeout ? 'timeout' : 'provider_error');
       } finally {

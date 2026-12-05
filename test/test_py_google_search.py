@@ -2,6 +2,7 @@
 import io
 import json
 import unittest
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from api.py.google_search import handle
@@ -9,6 +10,7 @@ from nasrinai_ai.web.google_search import MAX_RESPONSE_BYTES, search
 
 ENV = {'PY_AI_SECRET': 's' * 40, 'WEB_GOOGLE_API_KEY': 'test-key', 'WEB_GOOGLE_CX': 'test-cx'}
 HEADERS = {'authorization': 'Bearer ' + ENV['PY_AI_SECRET']}
+FIXTURE = json.loads((Path(__file__).parent / 'fixtures' / 'google-search-parity.json').read_text(encoding='utf-8'))
 
 
 class Response(io.BytesIO):
@@ -26,16 +28,10 @@ class GoogleSearch(unittest.TestCase):
             })
             self.assertEqual(request.get_header('Accept'), 'application/json')
             self.assertEqual(timeout, 6)
-            return Response(json.dumps({'items': [
-                {'link': 'https://example.com/', 'title': '  News\t today ', 'snippet': 'x' * 700,
-                 'displayLink': 'example.com', 'unused': 'discarded'},
-                {'title': 'no link'}, None
-            ]}).encode())
+            return Response(json.dumps(FIXTURE['provider']).encode())
 
-        results = search('weather & news', api_key='test-key', engine_id='test-cx', open_impl=open_search)
-        self.assertEqual(results, [
-            {'link': 'https://example.com/', 'title': 'News today', 'snippet': 'x' * 600, 'displayLink': 'example.com'}
-        ])
+        results = search(FIXTURE['query'], api_key='test-key', engine_id='test-cx', open_impl=open_search)
+        self.assertEqual(results, FIXTURE['projected'])
 
     def test_bounds_provider_response_and_handles_invalid_data_or_timeout(self):
         def timeout(*_args, **_kwargs):
@@ -44,14 +40,12 @@ class GoogleSearch(unittest.TestCase):
         for open_impl in (timeout, lambda *_a, **_kw: Response(b'x' * (MAX_RESPONSE_BYTES + 1)),
                           lambda *_a, **_kw: Response(b'not json')):
             with self.subTest(open_impl=open_impl):
-                self.assertEqual(search('find sources', api_key='test-key', engine_id='test-cx',
-                                        open_impl=open_impl), [])
+                self.assertIsNone(search('find sources', api_key='test-key', engine_id='test-cx', open_impl=open_impl))
 
-    def test_limits_provider_results(self):
-        data = json.dumps({'items': [{'link': f'https://example.com/{i}'} for i in range(20)]})
+    def test_missing_items_is_a_valid_empty_search(self):
         result = search('find sources', api_key='test-key', engine_id='test-cx',
-                        open_impl=lambda *_a, **_kw: Response(data.encode()))
-        self.assertEqual(len(result), 10)
+                        open_impl=lambda *_a, **_kw: Response(b'{}'))
+        self.assertEqual(result, [])
 
 
 class Endpoint(unittest.TestCase):
@@ -75,3 +69,8 @@ class Endpoint(unittest.TestCase):
 
         body = b'{"query":"find sources","api_key":"ignored","engine_id":"ignored"}'
         self.assertEqual(handle('POST', HEADERS, body, ENV, fake_search), (200, {'items': []}))
+
+    def test_reports_provider_failure_separately_from_empty_results(self):
+        body = b'{"query":"find sources"}'
+        self.assertEqual(handle('POST', HEADERS, body, ENV, lambda *_a, **_kw: None),
+                         (502, {'error': 'provider_unavailable'}))

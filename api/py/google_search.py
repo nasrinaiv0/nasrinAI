@@ -21,7 +21,10 @@ def handle(method, headers, body, env=os.environ, search_impl=search):
     if not api_key or not engine_id:
         return 503, {'error': 'search_not_configured'}
 
-    return 200, {'items': search_impl(query, api_key=api_key, engine_id=engine_id)}
+    items = search_impl(query, api_key=api_key, engine_id=engine_id)
+    if items is None:
+        return 502, {'error': 'provider_unavailable'}
+    return 200, {'items': items}
 
 
 class handler(BaseHTTPRequestHandler):  # noqa: N801  Vercel requires a top-level handler

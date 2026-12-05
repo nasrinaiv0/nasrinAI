@@ -74,14 +74,17 @@ results with SafeSearch active, and bounds the provider response before returnin
 the same URL validation and deduplication to both runtimes. The primary OpenRouter search, stream handling, and usage accounting
 stay in Node.
 
-A missing or invalid Python response uses the existing JavaScript adapter. An empty result, including an error returned by the
-Google API to Python, completes the Google lookup without a second provider call. If the internal connection fails after Python
-has already sent the search, the fallback may consume another Google request. The internal handler sends no credentials in its
-response and logs neither queries nor provider URLs. It adds no storage.
+Node tries the JavaScript adapter within the original search deadline if the Python endpoint explicitly refuses the request
+because its configuration or internal authentication is unavailable. A timeout, invalid response, or provider failure ends
+the Google lookup without replaying the request. A valid empty result is authoritative. Both paths use the same Node result
+normalization and are checked against `test/fixtures/google-search-parity.json`. The internal handler logs neither queries
+nor provider URLs and adds no storage.
 
 In a Vercel Preview environment, set `PY_AI_URL` and the sensitive `PY_AI_SECRET` as above, keep `WEB_GOOGLE_API_KEY`
 and `WEB_GOOGLE_CX` configured, and set `PY_GOOGLE_SEARCH=true`. Redeploy Preview and test a real Google result with
 OpenRouter search off in that environment. Use `PY_GOOGLE_SEARCH=false` and redeploy to return to the JavaScript adapter.
+Google plans to discontinue the [Custom Search JSON API](https://developers.google.com/custom-search/v1/overview)
+on January 1, 2027, which affects both runtimes.
 
 ## Browser TypeScript
 

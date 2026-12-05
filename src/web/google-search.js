@@ -34,15 +34,20 @@ export function createGoogleWebSearch({ apiKey = '', engineId = '', remote = nul
       if (!key || !cx) return [];
       const query = clean(rawQuery, 180).toWellFormed();
       if (query.length < 2) return [];
-      const items = await remote?.search(query);
-      // An empty provider result is authoritative and costs no second request.
-      if (Array.isArray(items)) return resultsOf(items);
+      const deadline = performance.now() + timeoutMs;
+      if (remote) {
+        const items = await remote.search(query, timeoutMs);
+        // Only an explicit refusal before provider dispatch permits a second attempt.
+        if (items !== null) return resultsOf(items);
+      }
+      const remainingMs = Math.ceil(deadline - performance.now());
+      if (remainingMs <= 0) return [];
       const url = new URL(ENDPOINT);
       url.search = new URLSearchParams({ key, cx, q: query, num: '10', safe: 'active' }).toString();
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const timer = setTimeout(() => controller.abort(), remainingMs);
       try {
-        const response = await fetchImpl(url, { method: 'GET', signal: controller.signal, headers: { Accept: 'application/json' } });
+        const response = await fetchImpl(url, { method: 'GET', redirect: 'error', signal: controller.signal, headers: { Accept: 'application/json' } });
         if (!response.ok) return [];
         const data = await response.json();
         return resultsOf(data?.items);

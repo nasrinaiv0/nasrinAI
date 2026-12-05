@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createGoogleWebSearch } from '../src/web/google-search.js';
 import { createPythonGoogleSearch } from '../src/web/py-ai.js';
 import { createWebSearch } from '../src/web/search.js';
@@ -31,23 +32,42 @@ test('Google search sends only the normalized query to Python and validates retu
   assert.equal(remoteCalls, 1);
 });
 
-test('Google search falls back when the Python function is unavailable or malformed, and honors empty results', async () => {
+test('Google search retries directly only when Python explicitly refused before dispatch', async () => {
   const replies = [
+    Response.json({ error: 'search_not_configured' }, { status: 503 }),
+    Response.json({ error: 'unauthorized' }, { status: 401 }),
     new Response('', { status: 503 }),
-    Response.json({ items: [{ link: 'https://example.com/' }] }),
+    Response.json({ error: 'provider_unavailable' }, { status: 502 }),
+    new DOMException('Timed out', 'TimeoutError'),
+    Response.json({ items: [{ title: 'missing URL' }] }),
     Response.json({ items: [] })
   ];
   let fallbackCalls = 0;
   const remote = createPythonGoogleSearch({ url: 'https://preview.example/api/py/google_search',
-    secret: 's'.repeat(40), fetchImpl: async () => replies.shift() });
+    secret: 's'.repeat(40), fetchImpl: async () => {
+      const reply = replies.shift();
+      if (reply instanceof Error) throw reply;
+      return reply;
+    } });
   const google = createGoogleWebSearch({ apiKey: 'key', engineId: 'cx', remote, fetchImpl: async () => {
     fallbackCalls++;
     return Response.json({ items: [{ link: 'https://fallback.example/', title: 'Fallback' }] });
   } });
   assert.equal((await google.search('find sources'))[0].title, 'Fallback');
   assert.equal((await google.search('find sources'))[0].title, 'Fallback');
-  assert.deepEqual(await google.search('find sources'), []);
+  while (replies.length) assert.deepEqual(await google.search('find sources'), []);
   assert.equal(fallbackCalls, 2);
+});
+
+test('direct and Python Google results match the shared provider fixture', async () => {
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/google-search-parity.json', import.meta.url), 'utf8'));
+  const options = { apiKey: 'key', engineId: 'cx' };
+  const direct = createGoogleWebSearch({ ...options, fetchImpl: async () => Response.json(fixture.provider) });
+  const remote = createPythonGoogleSearch({ url: 'https://preview.example/api/py/google_search', secret: 's'.repeat(40),
+    fetchImpl: async () => Response.json({ items: fixture.projected }) });
+  const python = createGoogleWebSearch({ ...options, remote, fetchImpl: async () => assert.fail('unexpected retry') });
+  assert.deepEqual(await direct.search(fixture.query), fixture.expected);
+  assert.deepEqual(await python.search(fixture.query), fixture.expected);
 });
 
 test('Python Google search requires its own flag and uses the existing Python endpoint settings', () => {
