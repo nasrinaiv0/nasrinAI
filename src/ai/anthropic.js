@@ -17,7 +17,7 @@ export function createAnthropicProvider({ apiKey, model = 'claude-haiku-5-5', ti
     id: 'anthropic',
     model,
     capabilities: () => ({ local: false, dataLeavesServer: true, vision: true, pdf: true, tools: false, trainsOnData: false }),
-    async generate({ system, messages, model: chosen, maxTokens, signal, onText, reasoningEffort }) {
+    async generate({ system, messages, model: chosen, maxTokens, signal, onText, reasoningEffort, evaluationIdentity = false }) {
       const useModel = chosen || model;
       const body = {
         model: useModel,
@@ -27,6 +27,7 @@ export function createAnthropicProvider({ apiKey, model = 'claude-haiku-5-5', ti
       };
       // Anthropic's current API exposes adaptive thinking on supported models;
       // keep it opt-in and map our effort levels conservatively.
+      if (evaluationIdentity === true) body.temperature = 0;
       if (reasoningEffort && reasoningEffort !== 'none') {
         body.thinking = { type: 'adaptive' };
       }
@@ -63,6 +64,7 @@ export function createAnthropicProvider({ apiKey, model = 'claude-haiku-5-5', ti
         outputTokens: Number(data?.usage?.output_tokens) || 0,
         finishReason: data?.stop_reason || 'unknown',
         ...((typeof data?.id === 'string' && data.id) || resp.headers?.get?.('request-id') ? { providerRequestId: (typeof data?.id === 'string' && data.id ? data.id : resp.headers.get('request-id')) } : {}),
+        ...(evaluationIdentity === true ? { reportedModel: typeof data?.model === 'string' ? data.model : null, reportedUsage: { inputTokens: data?.usage?.input_tokens, outputTokens: data?.usage?.output_tokens } } : {}),
         model: useModel
       };
     },

@@ -1,3 +1,7 @@
+## Frontier Phase 3 recovery — 2026-12-05
+
+- Reconcile on main 8e0e7157, preserve upstream cancellation and prior PRs. Add signed controlled evaluation approval, strict provider identity and existing spend ledger integration; draft migration 086, owner-only signed evidence import and responsive Benchmark Lab. No paid calls or production changes. PostgreSQL suite and six Chromium device/theme checks passed. Scope and release gates: docs/frontier-intelligence.md.
+
 ## Agentic Intelligence 2.0: stop queued tool execution — 2026-12-05
 
 - Scope: `src/chat.js`, `src/tools/registry.js`, `test/tool-cancellation.test.js`, `test/browser-runner.test.js`. A cancelled turn could still dispatch tools after model completion or between validation and invocation. Pass the server-owned abort signal into the tool registry, check it before validation and immediately before dispatch, and stop further tool rounds and confirmation creation when cancelled. Already-started external operations cannot be assumed rolled back; no new permissions, automatic write authorization or retry semantics are introduced.
