@@ -1,3 +1,9 @@
+## Python exact-path change scope preflight — 2026-12-06
+
+- Add an opt-in, standard-library Python CLI for exact-path comparison of a bounded, NUL-delimited Git change list with an explicit reviewer-supplied allowlist. No changes to runtime permissions, approvals, CI configuration, existing branches, manifests or production. Exit 1 means scope review, 2 invalid input; use pipefail and exact reviewed revisions.
+- Six focused tests passed in isolated Python 3.13.5; Python 3.12 CI, full regression, Vercel preview and independent review remain pending at commit time. All source/test blob hashes match the tested files. Synthetic 1,000-path benchmark: median 1.108 ms, p95 1.303 ms over 50 local calls, one unexpected path detected; not a model or upstream performance benchmark.
+- See docs/engineering/python-change-scope-preflight.md for audit provenance, limitations, manual usage and independent-review gate. New tool is first-party, inspired by the scope-creep concept; no upstream code vendored.
+
 ## Chat interruption and retry recovery — 2026-12-05
 
 - Distinguish a failed request from a detected offline state. Show actionable reply recovery in the chat and keep server status, error code, and retry hints stable. Retry reuses the saved turn where known and retains edit and voice options. The server restores the original slash skill or professional when regenerating a saved turn.
