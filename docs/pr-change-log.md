@@ -1,3 +1,9 @@
+## Python dependency pin preflight — 2026-12-06
+
+- Add an opt-in, bounded, standard-library Python direct-manifest triage CLI. Reports nonexact declarations, duplicate names, possible stdlib collisions and unsupported syntax; does not echo dependency specifiers or URLs. No package installation, lockfile mutation, runtime dependency, CI configuration, production, credential or API change. Existing CVE checks remain authoritative.
+- Seven focused tests passed in isolated Python 3.13.5; Python 3.12 CI, full regression, Vercel preview and independent review pending at commit time. Exact tested source/test blobs verified. Synthetic 1,000 requirements / 50 calls: median 2.851 ms, p95 3.203 ms before a small unsupported-entry duplicate-report fix; all tests rerun afterward. Not a model benchmark.
+- Selected upstream manifests and NasrinAI sync requirements have ranged direct dependencies; see docs/engineering/python-dependency-pin-preflight.md. First-party code inspired by dependency-doctor; no upstream source imported or packages installed.
+
 ## Chat interruption and retry recovery — 2026-12-05
 
 - Distinguish a failed request from a detected offline state. Show actionable reply recovery in the chat and keep server status, error code, and retry hints stable. Retry reuses the saved turn where known and retains edit and voice options. The server restores the original slash skill or professional when regenerating a saved turn.
